@@ -1233,6 +1233,7 @@ function quickUpdView(){
   h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(QU.file?esc(QU.file.name.slice(0,28)):'Anexar PDF ou .txt')+'<input type="file" id="qu-file" accept="application/pdf,.pdf,text/plain,.txt" hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-qu="go"'+(QU.busy?' disabled':'')+'>'+(QU.busy?'Lendo…':'Ler e atualizar')+'</button></div>';
   if(QU.msg) h+='<div class="card-n" style="margin-top:8px">'+esc(QU.msg)+'</div>';
   h+='<div class="sheet-actions" style="margin-top:10px"><span class="card-n" style="flex:1">Juntar horários repetidos que já estão no app (ex.: a mesma saída de ônibus escrita duas vezes).</span><button type="button" class="btn" data-qu="dedupe">Revisar repetidos</button></div>';
+  h+=quLogView();
   return h+'</section>';
 }
 function quLabel(c){
@@ -1328,6 +1329,7 @@ function quMergeStep(d,s){var o={time:String(s.time||''),modal:MODAL[s.modal]?s.
   o.id='s'+Date.now().toString(36)+Math.floor(Math.random()*999);quPeopleApply(o,s);stamp(o);d.steps.splice(pos,0,o);quVanAdd(d,o)}
 function quApply(){
   var P=QU.plan,n=0;if(!P)return;
+  var quBefore=JSON.stringify(S),quLabels=(P.changes||[]).filter(function(c){return !c._off}).map(function(c){try{return quLabel(c)}catch(e){return ''}}).filter(Boolean),quSrc=QU.file?QU.file.name:String(QU.text||P.src||'texto').replace(/\s+/g,' ').slice(0,60);
   (P.changes||[]).forEach(function(c){if(c._off)return;
     if(c.op==='notice'&&UNIF.test(c.text||''))return;
     if(c.op==='notice'){var sim=(S.notices||[]).filter(function(x){return quSim(x.text,c.text)>=0.55})[0];if(sim){if(quNorm(sim.text)!==quNorm(c.text)){sim.text=String(c.text).slice(0,300);if(c.level==='urg')sim.level='urg';stamp(sim);logH('Atualizou','Aviso: '+String(c.text).slice(0,80));n++}return}S.notices.unshift({id:'n'+Date.now().toString(36)+n,text:String(c.text).slice(0,300),level:c.level==='urg'?'urg':'info'});stamp(S.notices[0]);logH('Adicionou','Aviso: '+String(c.text).slice(0,80));n++;return}
@@ -1351,11 +1353,52 @@ function quApply(){
       logH('Atualizou',d.dd+'/'+d.mm+' '+d.city+' (pelo texto/PDF enviado)',d.dd+'/'+d.mm);n++}
   });
   var dup=quDedupeAll();
+  if(n||dup)quLogAdd({id:uid('u'),at:new Date().toISOString(),src:quSrc,n:n,labels:quLabels.slice(0,40),before:quBefore,after:JSON.stringify(S)});
   S.updatedAt=new Date().toISOString();ui.dirty=true;QU.plan=null;QU.text='';QU.file=null;QU.msg=n+' mudança(s) aplicada(s) e publicada(s) para todos.'+(dup?' '+dup+' item(ns) repetido(s) juntado(s).':'');render();if(n||dup)publish();
 }
 app.addEventListener('click',function(e){var t=e.target.closest('[data-qu]');if(!t||!isAdmin())return;var a=t.dataset.qu;
   if(a==='dedupe'){var k=quDedupeAll();QU.msg=k?k+' item(ns) repetido(s) juntado(s) e publicado(s) para todos.':'Nenhum horário repetido encontrado.';render();if(k)publish();return}
+  if(a==='undo'){if(!t.dataset.ok){t.dataset.ok='1';t.textContent='Confirmar?';return}quUndo(t.dataset.id);return}
   if(a==='go')quRun();else if(a==='cancel'){QU.plan=null;render()}else if(a==='apply')quApply()});
+/* leituras aplicadas: revisar e desfazer só aquela atualização (guardadas neste aparelho, últimas 6) */
+function quLog(){try{return JSON.parse(localStorage.getItem('strada:qulog')||'[]')}catch(e){return []}}
+function quLogSave(l){for(var k=l.length;k>=0;k--){try{localStorage.setItem('strada:qulog',JSON.stringify(l.slice(0,k)));return}catch(e){}}}
+function quLogAdd(x){var l=quLog();l.unshift(x);quLogSave(l.slice(0,6))}
+function quEq(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+/* volta o que a leitura mudou (depois -> antes), sem mexer no que outras pessoas mudaram depois */
+function quRevert(aft,bef,cur,conf){
+  var out={},keys={};[aft,bef,cur].forEach(function(o){Object.keys(o||{}).forEach(function(k){keys[k]=1})});
+  Object.keys(keys).forEach(function(k){
+    if(k==='history'||k==='updatedAt'||k==='version'){if(cur[k]!==undefined)out[k]=cur[k];return}
+    if(k==='days'){out.days=quRevertDays(aft.days||[],bef.days||[],cur.days||[],conf);return}
+    var v=quPick(aft[k],bef[k],cur[k],k,conf);if(v!==undefined)out[k]=v});
+  return out}
+function quPick(a,b,c,onde,conf){if(quEq(a,b))return c;if(quEq(c,a))return b;if(quEq(c,b))return c;conf.push(onde);return c}
+function quRevertDays(a,b,c,conf){
+  var ma={},mb={},res=[];a.forEach(function(d){ma[d.id]=d});b.forEach(function(d){mb[d.id]=d});
+  c.forEach(function(cd){var ad=ma[cd.id],bd=mb[cd.id];
+    if(ad&&!bd){if(quEq(cd,ad))return;res.push(cd);conf.push(cd.dd+'/'+cd.mm);return}
+    if(!ad){res.push(cd);return}
+    if(quEq(ad,bd)||quEq(cd,bd)){res.push(cd);return}
+    if(quEq(cd,ad)){res.push(bd);return}
+    var nd={},ks={};[ad,bd,cd].forEach(function(o){Object.keys(o).forEach(function(k){ks[k]=1})});
+    Object.keys(ks).forEach(function(k){var v=quPick(ad[k],bd[k],cd[k],cd.dd+'/'+cd.mm+' '+k,conf);if(v!==undefined)nd[k]=v});res.push(nd)});
+  b.forEach(function(bd){if(!ma[bd.id]&&!c.some(function(x){return x.id===bd.id}))res.push(bd)});
+  res.sort(function(x,y){return dkey(x)-dkey(y)});return res}
+function quUndo(id){var l=quLog(),x=l.filter(function(y){return y.id===id})[0];if(!x)return;
+  var conf=[],nS=quRevert(JSON.parse(x.after),JSON.parse(x.before),JSON.parse(JSON.stringify(S)),conf);
+  Object.keys(S).forEach(function(k){delete S[k]});Object.keys(nS).forEach(function(k){S[k]=nS[k]});
+  logH('Desfez','Leitura de '+fmtWhen(x.at)+' ('+x.src+')','');
+  quLogSave(l.filter(function(y){return y.id!==id}));
+  S.updatedAt=new Date().toISOString();ui.dirty=true;
+  QU.msg='Leitura desfeita e publicada para todos.'+(conf.length?' Ficou como está o que outra pessoa mudou depois: '+conf.slice(0,6).join(', ')+'.':'');render();publish()}
+function fmtWhen(iso){try{var d=new Date(iso);return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' '+('0'+d.getHours()).slice(-2)+'h'+('0'+d.getMinutes()).slice(-2)}catch(e){return ''}}
+function quLogView(){var l=quLog();if(!l.length)return '';
+  var h='<div class="card-n" style="margin:14px 0 6px;font-weight:700">Leituras aplicadas neste aparelho</div>';
+  l.forEach(function(x){h+='<details class="qchg" style="display:block;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)"><summary style="cursor:pointer">'+esc(fmtWhen(x.at))+' · '+esc(x.src)+' · '+x.n+' mudança(s) <span class="card-n">(revisar)</span></summary>'+
+    '<ul style="margin:6px 0 8px 18px;padding:0">'+(x.labels||[]).map(function(t){return '<li class="card-n">'+esc(t)+'</li>'}).join('')+'</ul>'+
+    '<div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-qu="undo" data-id="'+esc(x.id)+'">Desfazer esta leitura</button></div></details>'});
+  return h}
 app.addEventListener('input',function(e){if(e.target.id==='qu-text')QU.text=e.target.value});
 app.addEventListener('change',function(e){if(e.target.id==='qu-file'){var ta=document.getElementById('qu-text');if(ta)QU.text=ta.value;QU.file=e.target.files[0]||null;render()}
   if(e.target.dataset&&e.target.dataset.qc!=null&&QU.plan){QU.plan.changes[+e.target.dataset.qc]._off=!e.target.checked}});
