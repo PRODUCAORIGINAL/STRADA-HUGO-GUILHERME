@@ -46,8 +46,8 @@
       if (r.data) { loadedAt = r.data.updated_at; lsSet(CACHE_KEY, JSON.stringify(r.data.data)); return r.data.data; }
       // Primeira vez: o banco está vazio, sobe a logística atual do protótipo.
       return seed().then(function (s) {
-        return sb.from('app_state').upsert({ id: 'main', data: s, updated_by: 'seed' }, { onConflict: 'id', ignoreDuplicates: true })
-          .select('updated_at').then(function () { return fetchState(); });
+        return sb.rpc('publicar_estado', { p_novo: s, p_base_at: null, p_client: 'seed' })
+          .then(function (r2) { if (r2.error) return s; return fetchState(); });
       });
     });
   }
@@ -56,18 +56,26 @@
     var m = /id="state">([\s\S]*?)<\/script>/.exec(String(html || ''));
     if (!m) return Promise.reject(fail({ message: 'estado não encontrado' }));
     var data = JSON.parse(m[1]);
-    var now = new Date().toISOString();
     // Abriu sem sinal (cópia do celular): não sobrescreve o banco, recarrega a versão atual primeiro.
     if (!loadedAt) { var c0 = new Error('conflict'); c0.code = 'conflict'; setTimeout(function () { location.reload(); }, 2500); return Promise.reject(c0); }
-    var q = sb.from('app_state').update({ data: data, updated_at: now, updated_by: CLIENT }).eq('id', 'main').eq('updated_at', loadedAt);
-    return q.select('updated_at').then(function (r) {
+    // O banco junta só o que esta pessoa mudou com o que outras pessoas publicaram enquanto isso
+    // (dia por dia, bloco por bloco). Se as duas mexeram no MESMO bloco, vale quem publicou primeiro.
+    return sb.rpc('publicar_estado', { p_novo: data, p_base_at: loadedAt, p_client: CLIENT }).then(function (r) {
       if (r.error) throw fail(r.error);
-      if (!r.data || !r.data.length) {
+      var res = r.data || {};
+      var conflito = !res.ok || (res.conflitos && res.conflitos.length);
+      if (res.ok) loadedAt = res.updated_at;
+      if (conflito) {
         var x = new Error('conflict'); x.code = 'conflict';
         setTimeout(function () { location.reload(); }, 2500);
         throw x;
       }
-      loadedAt = r.data[0].updated_at; lsSet(CACHE_KEY, JSON.stringify(data));
+      if (res.mesclado) {
+        // gravou, e entrou junto o que outra pessoa publicou: recarrega para mostrar tudo
+        setTimeout(function () { location.reload(); }, 1800);
+      } else {
+        lsSet(CACHE_KEY, JSON.stringify(data));
+      }
       return { ok: true };
     });
   }
@@ -201,6 +209,7 @@
     '#sl form{width:100%;max-width:320px;display:grid;gap:12px;text-align:left;margin-top:8px}' +
     '#sl label{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#8a7480;display:grid;gap:6px}' +
     '#sl input[type=text],#sl input[type=password]{width:100%;background:#211420;border:1px solid #3d2738;border-radius:10px;padding:13px 14px;font-size:18px;color:#fdf8e4}' +
+    '#sl #slu{text-transform:uppercase;letter-spacing:.06em;font-weight:700}' +
     '#sl input.pin{letter-spacing:.5em;text-align:center;font-weight:700}' +
     '#sl .keep{display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:14px;color:#c9b8ae;font-weight:500}' +
     '#sl .keep input{width:20px;height:20px;accent-color:#d96f3e}' +
@@ -238,8 +247,8 @@
   function showLogin(msg) {
     return new Promise(function (resolve) {
       var b = root();
-      b.id = 'boot'; b.innerHTML = '<div id="sl"><img src="/icons/icon-192.png" alt=""><h1>Strada</h1><p>Logística da turnê. Entre com o seu usuário e a sua senha de 4 números.</p>' +
-        '<form id="slf" autocomplete="on"><label>Usuário<input type="text" id="slu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>' +
+      b.id = 'boot'; b.innerHTML = '<div id="sl"><img src="/icons/icon-192.png" alt=""><h1>Strada</h1><p>Logística da turnê. Entre com o seu usuário e a sua senha de 4 números.</p><p><b>Primeiro acesso:</b> use a senha 0000. Logo depois o app pede para você criar a sua.</p>' +
+        '<form id="slf" autocomplete="on"><label>Usuário<input type="text" id="slu" name="username" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" required></label>' +
         '<label>Senha (4 números)<input type="password" id="slp" name="password" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" required></label>' +
         '<label class="keep"><input type="checkbox" id="slk"' + (wantKeep() ? ' checked' : '') + '> Manter conectado</label>' +
         '<div class="err" id="sle" role="alert">' + esc(msg || '') + '</div>' +
@@ -247,7 +256,8 @@
         '<p>Esqueceu a senha? Fale com a produção (Dandan ou Julia).</p></div>';
       var f = document.getElementById('slf'), u = document.getElementById('slu'), p = document.getElementById('slp'),
           k = document.getElementById('slk'), e = document.getElementById('sle'), btn = document.getElementById('slb');
-      try { var last = lsGet('strada:user'); if (last) { u.value = last; p.focus(); } else { u.focus(); } } catch (x) {}
+      try { var last = lsGet('strada:user'); if (last) { u.value = String(last).toUpperCase(); p.focus(); } else { u.focus(); } } catch (x) {}
+      u.addEventListener('input', function () { var a = u.selectionStart, b = u.selectionEnd, up = u.value.toUpperCase(); if (up !== u.value) { u.value = up; try { u.setSelectionRange(a, b); } catch (x) {} } });
       f.addEventListener('submit', function (ev) {
         ev.preventDefault();
         var user = norm(u.value), pin = p.value.trim();
@@ -338,6 +348,7 @@
 
   window.STRADA_AUTH = {
     signOut: signOut,
+    hiddenAdm: function (id) { return !!(perfil && perfil.adm && perfil.pessoa_id === id); },
     changePin: function () { if (perfil && perfil.uid) showPinChange(false, perfil.uid, perfil.usuario); }
   };
 
@@ -351,7 +362,65 @@
     var t = ev.target && ev.target.closest && ev.target.closest('[data-strada-pin]');
     if (t) { ev.preventDefault(); window.STRADA_AUTH.changePin(); }
   });
-  new MutationObserver(function () { addPinButton(); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(function () { addPinButton(); addVerButton(); }).observe(document.documentElement, { childList: true, subtree: true });
+
+  /* ---------- Versões (só ADM): voltar uma publicação e baixar uma cópia ---------- */
+  function addVerButton() {
+    if (!perfil || !perfil.adm || perfil.offline) return;
+    var pin = document.querySelector('[data-strada-pin]');
+    if (!pin || document.querySelector('[data-strada-ver]')) return;
+    pin.insertAdjacentHTML('afterend', '<button type="button" class="admin-link" data-strada-ver="1" style="margin-left:6px">Versões</button>');
+  }
+  function fmtQuando(iso) {
+    try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return iso; }
+  }
+  function showVersions() {
+    var w = document.createElement('div');
+    w.id = 'strada-ver';
+    w.style.cssText = 'position:fixed;inset:0;z-index:10000;overflow:auto;background:rgba(26,10,10,.97);color:#fdf8e4;font:15px/1.4 system-ui,sans-serif';
+    w.innerHTML = '<div style="max-width:560px;margin:0 auto;padding:22px 18px 40px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><h2 style="margin:0;flex:1;font:900 30px/1 \'Big Shoulders Display\',Impact,sans-serif;text-transform:uppercase;color:#fefda6">Versões</h2>' +
+      '<button type="button" data-v="baixar" style="background:#211420;border:1px solid #3d2738;color:#fdf8e4;border-radius:10px;padding:9px 12px">Baixar cópia</button>' +
+      '<button type="button" data-v="fechar" style="background:#211420;border:1px solid #3d2738;color:#fdf8e4;border-radius:10px;padding:9px 12px">Fechar</button></div>' +
+      '<p style="color:#c9b8ae;font-size:13px;margin:0 0 14px">Cada publicação fica guardada. Toque duas vezes em "Voltar" para a logística de todos voltar àquela versão (a atual também fica guardada).</p><div id="vlist">Carregando…</div></div>';
+    document.body.appendChild(w);
+    var list = w.querySelector('#vlist');
+    sb.from('app_state_versoes').select('id,updated_at,usuario,resumo').eq('state_id', 'main').order('id', { ascending: false }).limit(60).then(function (r) {
+      if (r.error) { list.textContent = 'Não foi possível carregar as versões.'; return; }
+      var rows = r.data || [];
+      list.innerHTML = rows.map(function (v, i) {
+        return '<div style="display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid #3d2738"><div style="flex:1;min-width:0"><b>' + esc(fmtQuando(v.updated_at)) + '</b> · ' + esc(String(v.usuario || '—').toUpperCase()) +
+          '<br><small style="color:#c9b8ae">' + esc(v.resumo || '') + '</small></div>' +
+          (i === 0 ? '<small style="color:#7fd1a8">no ar</small>' : '<button type="button" data-v="voltar" data-id="' + v.id + '" style="border:0;border-radius:10px;padding:9px 12px;font-weight:700;color:#fff;background:linear-gradient(160deg,#a81300,#d96f3e)">Voltar</button>') + '</div>';
+      }).join('') || 'Nenhuma versão guardada ainda.';
+    });
+    w.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-v]'); if (!b) return;
+      var a = b.getAttribute('data-v');
+      if (a === 'fechar') { w.remove(); return; }
+      if (a === 'baixar') {
+        sb.from('app_state').select('data,updated_at').eq('id', 'main').maybeSingle().then(function (r) {
+          if (r.error || !r.data) return;
+          var blob = new Blob([JSON.stringify(r.data.data, null, 1)], { type: 'application/json' });
+          var el = document.createElement('a'); el.href = URL.createObjectURL(blob);
+          el.download = 'strada-logistica-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+          document.body.appendChild(el); el.click(); el.remove();
+        });
+        return;
+      }
+      if (a === 'voltar') {
+        if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmar?'; return; }
+        b.disabled = true; b.textContent = 'Voltando…';
+        sb.rpc('restaurar_versao', { p_id: Number(b.getAttribute('data-id')), p_client: CLIENT }).then(function (r) {
+          if (r.error) { b.disabled = false; b.textContent = 'Não deu'; return; }
+          location.reload();
+        });
+      }
+    });
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest && ev.target.closest('[data-strada-ver]');
+    if (t) { ev.preventDefault(); showVersions(); }
+  });
 
   /* ---------- liga tudo ---------- */
   if (CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase) {

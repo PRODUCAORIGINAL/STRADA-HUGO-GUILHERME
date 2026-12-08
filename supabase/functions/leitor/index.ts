@@ -3,6 +3,7 @@
 // A chave da Anthropic fica só no Supabase (Edge Functions > Secrets > ANTHROPIC_API_KEY),
 // nunca no site nem no GitHub.
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
 
@@ -23,6 +24,18 @@ const semCpf = (t: string) => t.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[C
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return reply("ok");
   if (req.method !== "POST") return reply({ error: "use POST" }, 405);
+
+  // Só quem está logado e pode editar a logística usa o leitor (evita gasto da chave por quem só tem o link).
+  try {
+    const sbu = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: req.headers.get("Authorization") || "" } },
+      auth: { persistSession: false },
+    });
+    const { data: pode } = await sbu.rpc("posso_editar");
+    if (pode !== true) return reply({ error: "sem permissão para usar o leitor" }, 403);
+  } catch {
+    return reply({ error: "não foi possível conferir o acesso" }, 401);
+  }
 
   let prompt = "";
   try {

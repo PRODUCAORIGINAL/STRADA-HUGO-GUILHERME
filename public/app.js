@@ -21,7 +21,8 @@ function isArtist(){return acc()==='art'||(acc()==='artfull'&&!isAdmin())}
 function canArtists(){return acc()==='mix'}
 function _oldCanArtists(){var p=person(ui.me);return !!(p&&(p.team==='art'||p.admin))&&!!S.artists}
 function inl(){return false}
-function isAdmin(){var p=person(ui.me);return !!(p&&p.admin)}
+function hidAdm(p){try{return !!(p&&window.STRADA_AUTH&&STRADA_AUTH.hiddenAdm&&STRADA_AUTH.hiddenAdm(p.id))}catch(e){return false}}
+function isAdmin(){var p=person(ui.me);return !!(p&&(p.admin||hidAdm(p)))}
 /* quem atualiza o quê (mapa de fontes definido pelo Rafael em 27/11) */
 var EDIT_DEF={roteiro:['dandan','julia','luizmar'],voo:['dandan','julia'],hotel:['dandan','julia'],van:['dandan','julia','rafaelseg'],bus:['dandan','julia'],bagagem:['dandan','julia','japa','jeff']};
 var EDIT_NAME={roteiro:'Roteiro do dia',voo:'Voos e jato',hotel:'Hotel e rooming',van:'Vans, placas e telefones dos motoristas',bus:'Ônibus e rota',bagagem:'Bagagens e materiais'};
@@ -208,7 +209,7 @@ function bindLogin(){
 function topBar(){
   var p=person(ui.me);
   var h='<header class="top"><div class="top-row"><div class="brand"><img src="'+LOGO.sym+'" alt=""><b>STRADA</b><span>Colecionando<br>Momentos</span></div>';
-  h+='<span style="flex:1"></span><button type="button" class="me-chip" style="margin-left:0" data-act="logout" aria-label="Trocar usuário">'+av(p)+esc(p.name.split(' ')[0])+(p.admin?' <span class="adm-tag">PROD</span>':'')+'</button>'+(p.admin&&!ui.realMe?'<button type="button" class="admin-link" data-act="go-admin">Portal ADM</button>':'')+'</div>';
+  h+='<span style="flex:1"></span><button type="button" class="me-chip" style="margin-left:0" data-act="logout" aria-label="Trocar usuário">'+av(p)+esc(p.name.split(' ')[0])+(p.admin?' <span class="adm-tag">PROD</span>':'')+'</button>'+((p.admin||hidAdm(p))&&!ui.realMe?'<button type="button" class="admin-link" data-act="go-admin">Portal ADM</button>':'')+'</div>';
   if(ui.tab==='roteiro') h+=teamStrip();
   return h+'<div class="secband" title="'+esc(team(p).name)+'"></div></header>';
 }
@@ -678,7 +679,7 @@ function pickArtDay(){var A=S.artists.days,k=todayKey();var t=A.filter(function(
 function renderArt(){
   var p=person(ui.me), T=ui.artTab||'dia', L=acc()==='art'?'simple':'full';
   var h=(ui.realMe?'<div class="preview-bar"><span>Visualizando como '+esc(p.name)+'</span><button class="btn" data-act="end-preview">Voltar ao portal</button></div>':'')+'<div class="wrap"><header class="art-head"><div class="row"><img class="art-logo" src="'+LOGO.hg+'" alt="Hugo &amp; Guilherme"><span style="flex:1"></span><button type="button" class="me-chip" style="margin-left:0" data-act="logout" aria-label="Trocar usuário">'+av(p)+esc(p.name)+'</button></div><div class="eyebrow">'+(L==='simple'?'Portal dos artistas':'Portal artístico · completo')+' · Colecionando Momentos</div></header>';
-  var vis=acc()==='artfull'&&!person(ui.me).admin&&person(ui.me).team!=='seg';
+  var vis=acc()==='artfull'&&!isAdmin()&&person(ui.me).team!=='seg';
   if(T==='dia'&&vis&&!ui.artDetail) h+=artVisual();
   else if(T==='dia') h+=(vis?'<button type="button" class="catback" data-act="art-simple" style="margin-top:10px">‹ Voltar ao resumo visual</button>':'')+artistasView(L);
   else if(T==='semana') h+=artSemana();
@@ -1381,7 +1382,7 @@ function reconOld(x){var t=Date.parse(x.at||'');return !isNaN(t)&&Date.now()-t>R
 function reconSweep(){if(!liveDb)return;ui.recon.forEach(function(x){if(!reconOld(x)||reconGone[x.id]||(x.asset&&!reconAssets))return;reconGone[x.id]=1;
   var rmAsset=function(){if(x.asset&&reconAssets)return reconAssets.delete(x.asset).catch(function(){})};
   Promise.resolve(rmAsset()).then(function(){return liveDb.collection('recon').doc(x.id).delete()}).catch(function(){delete reconGone[x.id]})})}
-function canRecon(){var p=person(ui.realMe||ui.me);return !!p&&!ui.realMe&&(p.team==='seg'||p.admin)}
+function canRecon(){var p=person(ui.realMe||ui.me);return !!p&&!ui.realMe&&(p.team==='seg'||p.admin||hidAdm(p))}
 function reconSrc(x){return x.url&&/^(https:\/\/|\/_blob\/)/.test(x.url)?x.url:(x.asset?'/_blob/'+x.asset:'')}
 function reconAlbum(d){var ph=ui.recon.filter(function(x){return x.day===d.id&&reconSrc(x)&&!reconOld(x)}),up=canRecon()&&liveDb&&reconAssets;
   if(!ph.length&&!up&&!liveDb)return '';
@@ -1506,7 +1507,7 @@ function dmTargets(p){var out=[];var add=function(id){if(id&&id!==p.id&&person(i
   else{add('dandan');add(SEC_PROD[p.team]);if(['art','artfull'].indexOf(p.access)>=0||p.team==='art'||p.team==='artc')S.people.forEach(function(x){if(x.team==='seg')add(x.id)})}
   ui.chat.forEach(function(m){if(m.room.indexOf('dm:')===0&&m.room.slice(3).split('|').indexOf(p.id)>=0)add(dmOther(m.room,p.id))});
   return out}
-function myRooms(){var p=chatPerson();if(!p)return [];var g=ROOMS.filter(function(r){return !r[3]||p.admin||p.team===r[3]});
+function myRooms(){var p=chatPerson();if(!p)return [];var g=ROOMS.filter(function(r){return !r[3]||p.admin||hidAdm(p)||p.team===r[3]});
   return g.concat(dmTargets(p).map(function(id){var o=person(id);return [dmId(p.id,id),o.name.split(' (')[0],o.team&&S.teams[o.team]?S.teams[o.team].color:'--t-art','dm']}))}
 function canWrite(room){var p=chatPerson();return room.indexOf('dm:')===0||isProducer(p)}
 var REACTS=[['ok','👍','OK'],['ent','✅','Entendido']];
