@@ -1609,7 +1609,7 @@ app.addEventListener('click',function(e){
   var a=t.dataset.act;
   if(a==='close-sheet'){if(e.target===t||t.tagName==='BUTTON'){ui.sheet=null;render()}return}
   if(a==='end-preview'){ui.me=ui.realMe;ui.realMe=null;ui.mode='admin';render();window.scrollTo(0,0);return}
-  if(a==='logout'){ui.chatOpen=false;ui.chatDraft='';ui.loginCat=null;ui.realMe=null;ui.mode='team';LS.set('mode','team');ui.me=null;ui.loginPick=null;LS.set('me',null);render();return}
+  if(a==='logout'){if(window.STRADA_AUTH){window.STRADA_AUTH.signOut();return}ui.chatOpen=false;ui.chatDraft='';ui.loginCat=null;ui.realMe=null;ui.mode='team';LS.set('mode','team');ui.me=null;ui.loginPick=null;LS.set('me',null);render();return}
   if(a==='mine-on'||a==='mine-off'){ui.onlyMine=a==='mine-on';LS.set('onlyMine',ui.onlyMine);render();return}
   if(a==='go-edit'&&isEditor()){ui.mode='admin';ui.admTab=isAdmin()?ui.admTab:'dias';LS.set('mode','admin');render();window.scrollTo(0,0);return}
   if(a==='leave-edit'){ui.mode='team';LS.set('mode','team');render();window.scrollTo(0,0);return}
