@@ -9,6 +9,11 @@
 */
 (function () {
   'use strict';
+  // trava de zoom no iPhone (o Safari ignora user-scalable=no): bloqueia pinça e toque duplo
+  ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  var lastTap = 0;
+  document.addEventListener('touchend', function (e) { var t = Date.now(); if (t - lastTap < 300 && !(e.target.closest && e.target.closest('input,textarea,select'))) e.preventDefault(); lastTap = t; }, { passive: false });
   var CFG = window.STRADA_CONFIG || {};
   var CLIENT = 'c' + Math.random().toString(36).slice(2, 10);
   var CACHE_KEY = 'strada:cache:state';
