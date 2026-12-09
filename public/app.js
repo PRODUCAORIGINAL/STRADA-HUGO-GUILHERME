@@ -217,7 +217,10 @@ function teamStrip(){
   var h='';
   {
     h+='<nav class="strip" aria-label="Dias da turnê">';
+    var k0=todayKey(),cur=day(ui.day),past=S.days.filter(function(d){return dkey(d)<k0}),showPast=ui.showPast||(cur&&dkey(cur)<k0)||past.length===S.days.length;
+    if(past.length&&!showPast)h+='<button type="button" class="daychip past" data-act="show-past"><span class="n">+'+past.length+'</span><span class="c">anteriores</span></button>';
     S.days.forEach(function(d){
+      if(!showPast&&dkey(d)<k0)return;
       var upd=hasUpdates(d);
       var mine=d.steps.some(function(s){return applies(s.who,ui.me)});
       h+='<button type="button" class="daychip" data-day="'+d.id+'" aria-pressed="'+(ui.day===d.id)+'"><span class="n">'+d.dd+'/'+d.mm+(upd?'<span class="dot" title="Atualizado"></span>':'')+'</span><span class="c">'+esc(shortCity(d))+'</span>'+(mine?'':'<span class="c" style="opacity:.7">sem você</span>')+'</button>';
@@ -229,6 +232,28 @@ function teamStrip(){
 function shortCity(d){return d.city.length>14?d.city.split(' ')[0]+'…':d.city}
 function hasUpdates(d){var all=[].concat(d.steps,d.flights,d.vans);if(d.hotel)all.push(d.hotel);return all.some(function(x){return x&&x.updated})}
 
+
+/* observações do dia em cartões limpos (rótulo + linhas curtas + mapa/telefone tocáveis) */
+function noteSplit(n){var m=/^([^:]{2,40}):\s*([\s\S]+)$/.exec(String(n||''));return m?{l:m[1].trim(),b:m[2].trim()}:{l:'',b:String(n||'').trim()}}
+function noteKind(n){var x=noteSplit(n),l=x.l||x.b;if(/^local|endere/i.test(l))return 'local';if(/hotel/i.test(l))return 'hotel';if(/atra[çc]/i.test(l))return 'atr';if(/transporte/i.test(l))return 'transp';if(/contato/i.test(l))return 'contato';if(/cen[áa]rio|backline/i.test(n))return 'cen';return 'other'}
+var NOTE_SEC={tec:['local','transp','contato','cen','other'],band:['local','hotel','atr'],cont:['local','hotel','atr'],seg:['local','hotel','contato'],artc:['local','hotel','atr','contato'],trip:['local','hotel'],bus:['local','hotel','transp'],art:['local','hotel','atr']};
+var NOTE_CONT={tec:/palco|carregador|contratante|produtor/i,seg:/seguran|contratante/i,artc:/camarim|seguran|contratante/i};
+function noteFor(n,ctx){var k=noteKind(n),al=NOTE_SEC[ctx];if(ctx==='prod'||ctx==='om'||ctx==='all')return true;if(!al)al=['local','hotel','atr'];return al.indexOf(k)>=0}
+function telLinks(t){return t.replace(/\(?0?\d{2,3}\)?\s?9?\d{4}-?\d{4}/g,function(m){return '<a class="tel" href="tel:'+m.replace(/\D/g,'')+'">'+m+'</a>'})}
+function noteHtml(n,ctx){
+  var x=noteSplit(n),k=noteKind(n),b=x.b,maps=[],rows=[],sub=[];
+  b=b.replace(/\s*(Mapa:\s*)?(https?:\/\/[^\s,;]+?)(?=[.,;]?(\s|$))\.?/gi,function(_,a,u){maps.push(u);return ''}).trim();
+  b=b.replace(/\s*Dist[âa]ncia[^:]*:\s*([^.]+)\.?/i,function(_,d){sub.push('Até o evento: '+d.trim());return ''}).trim();
+  if(k==='atr'){b.replace(/\.$/,'').split(/,\s*/).forEach(function(it){var m=/^(.*?)\s+(\d{1,2}h\d{0,2}\s*[-–]\s*\d{1,2}h\d{0,2})$/.exec(it.trim());rows.push(m?'<span class="mono">'+esc(m[2].replace(/\s*-\s*/,'–'))+'</span><span'+(/hugo/i.test(m[1])?' style="font-weight:800;color:var(--tape)"':'')+'>'+esc(m[1])+'</span>':'<span>'+esc(it)+'</span>')})}
+  else if(k==='contato'){var f=ctx&&NOTE_CONT[ctx];b.replace(/\.$/,'').split(/;\s*/).forEach(function(it){it=it.trim();if(!it||(f&&!f.test(it)))return;var m=/^(.*?)\s*(\(?0?\d{2,3}\)?\s?9?\d{4}-?\d{4})$/.exec(it);rows.push(m?'<span>'+esc(m[1])+'</span><a class="tel" href="tel:'+m[2].replace(/\D/g,'')+'">'+esc(m[2])+'</a>':'<span>'+telLinks(esc(it))+'</span>')});if(!rows.length)return ''}
+  else{b.replace(/\.$/,'').split(/\.\s+(?=[A-ZÁÉÍÓÚÂÊÔ])/).forEach(function(it){if(it.trim())rows.push('<span>'+telLinks(esc(it.trim()))+'</span>')})}
+  var h='<div class="ncard ncard-'+k+'">'+(x.l?'<div class="nl">'+esc(x.l)+'</div>':'')+'<div class="nb">'+rows.map(function(r){return '<div class="nr">'+r+'</div>'}).join('')+'</div>';
+  sub.forEach(function(t){h+='<div class="nsub">'+esc(t)+'</div>'});
+  if(maps.length)h+='<div class="nact">'+maps.map(function(u,i){return '<a class="nmap" href="'+esc(u)+'" target="_blank" rel="noopener">Abrir no mapa'+(maps.length>1?' '+(i+1):'')+' ↗</a>'}).join('')+'</div>';
+  return h+'</div>';
+}
+function notesHtml(list,ctx){return (list||[]).filter(function(n){return noteFor(n,ctx)}).map(function(n){return noteHtml(n,ctx)}).join('')}
+function noteCtxRoteiro(){return (!isAdmin()&&(acc()==='art'||acc()==='artfull'))?'art':'all'}
 function roteiroView(){
   var d=day(ui.day), me=ui.me;
   var h='<section class="dayhero"><div class="eyebrow">'+d.dd+'/'+d.mm+' · Roteiro do dia</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1>';
@@ -242,8 +267,8 @@ function roteiroView(){
     });
     h+='</div>';
   } else h+='<div class="flag info">'+IC_INFO+'<span>Dia de deslocamento. Sem evento no roteiro.</span></div>';
-  (d.dayNotes||[]).forEach(function(n){h+='<div class="flag info">'+IC_INFO+'<span>'+esc(n)+'</span></div>'});
-  (d.bags||[]).forEach(function(x){h+='<div class="flag info">'+IC_INFO+'<span><b>Bagagens e materiais:</b> '+esc(x.text)+'</span></div>'});
+  h+=notesHtml(d.dayNotes,noteCtxRoteiro());
+  if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){h+=noteHtml('Bagagens e materiais: '+x.text,'all')});
   h+='</section>';
 
   // timeline
@@ -390,14 +415,14 @@ function sectorPanel(p){
   days.forEach(function(d){
     var vans=d.vans.filter(function(v){if(v.team===tk||(tk==='tec'&&/cargo/i.test(v.name)))return true;if(RIDE_HOME[tk]&&quVanKey(v.name).indexOf(RIDE_HOME[tk])>=0){var ls=d.steps.filter(function(x){return x.link==='van:'+v.id})[0];return !ls||applies(ls.who,p.id)}return false});
     var ev=d.events.filter(function(e){return e.type==='show'})[0];
-    var notes=(d.dayNotes||[]).filter(function(n){return !kw||kw.test(n)}).concat((d.bags||[]).map(function(x){return 'Bagagens e materiais: '+x.text}));
+    var notes=(d.dayNotes||[]).filter(function(n){return noteFor(n,tk)||(kw&&noteKind(n)==='other'&&kw.test(n))}).concat((tk==='band'||tk==='tec'||tk==='prod')?(d.bags||[]).map(function(x){return 'Bagagens e materiais: '+x.text}):[]);
     h+='<div class="secitem"><div class="k">'+esc(dateInfo(d).wd)+', '+d.dd+'/'+d.mm+' · '+esc(d.city)+'</div>';
     vans.forEach(function(v){h+='<div class="v"><span class="mono">'+esc(v.time)+'</span> · '+esc(v.name)+(v.people?' · '+esc(v.people):'')+'</div>'});
     if(ev&&(tk==='band'||tk==='tec')) h+='<div class="card-n">'+(ev.soundcheck?'Passagem '+esc(ev.soundcheck)+' · ':'')+'Show '+val(ev.showtime)+'</div>';
     if(ev&&tk==='tec') h+='<div class="flag" style="margin-top:6px">'+IC_ALERT+'<span><b>Bater o ponto</b> no início da montagem e no final.</span></div>';
     else if(ev&&tk!=='band') h+='<div class="card-n">Show '+val(ev.showtime)+'</div>';
     if(!vans.length&&!ev&&!notes.length){h=h.slice(0,h.lastIndexOf('<div class="secitem">'));return}
-    notes.forEach(function(n){h+='<div class="card-n">• '+esc(n)+'</div>'});
+    notes.forEach(function(n){h+=noteHtml(n,tk)});
     h+='</div>';
   });
   h+='</div>';
@@ -1677,6 +1702,7 @@ app.addEventListener('click',function(e){
   if(t.dataset.goday){ui.day=t.dataset.goday;ui.tab='roteiro';LS.set('tab','roteiro');render();window.scrollTo(0,0);return}
   if(t.dataset.check){var c=LS.get('checks:'+ui.me)||{};c[t.dataset.check]=!c[t.dataset.check];LS.set('checks:'+ui.me,c);render();return}
   var a=t.dataset.act;
+  if(a==='show-past'){ui.showPast=true;render();return}
   if(a==='close-sheet'){if(e.target===t||t.tagName==='BUTTON'){ui.sheet=null;render()}return}
   if(a==='end-preview'){ui.me=ui.realMe;ui.realMe=null;ui.mode='admin';render();window.scrollTo(0,0);return}
   if(a==='logout'){if(window.STRADA_AUTH){window.STRADA_AUTH.signOut();return}ui.chatOpen=false;ui.chatDraft='';ui.loginCat=null;ui.realMe=null;ui.mode='team';LS.set('mode','team');ui.me=null;ui.loginPick=null;LS.set('me',null);render();return}

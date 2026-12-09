@@ -43,6 +43,20 @@ html,body{background:var(--case);color:var(--ink)}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-x pan-y}
 body{overflow-x:clip;max-width:100vw}
 input,textarea,select{font-size:16px!important}
+
+.ncard{background:var(--case-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
+.secitem .ncard{background:var(--case);margin-top:8px}
+.ncard .nl{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
+.ncard .nb{font-size:14px;line-height:1.4;color:var(--ink)}
+.ncard .nr{display:flex;gap:10px;justify-content:space-between;padding:4px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.ncard .nr:first-child{border-top:0;padding-top:0}
+.ncard-atr .nr{justify-content:flex-start}.ncard-atr .nr .mono{min-width:104px;color:var(--ink-2);font-size:13px}
+.ncard .nr a.tel{white-space:nowrap;color:var(--ink);font-weight:700;text-decoration:none;border-bottom:1px dotted var(--ink-3)}
+.ncard .nsub{font-size:12px;color:var(--ink-3);margin-top:4px}
+.ncard .nact{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+.ncard a.nmap{font-size:13px;font-weight:800;color:var(--tape);text-decoration:none}
+.daychip.past{opacity:.75}.daychip.past .n{font-size:22px}
+@media (max-width:720px){.top .brand span{display:none}}
 /* topo no celular: nunca mais largo que a tela */
 .top-row{flex-wrap:wrap;row-gap:8px;min-width:0}
 .top-row .admin-link{white-space:nowrap}
