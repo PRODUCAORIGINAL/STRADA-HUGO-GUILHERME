@@ -1076,7 +1076,7 @@ function liveBar(){
   return h+'</section>';
 }
 function liveScope(){var p=person(ui.me);return p&&(p.live==='art'||p.live==='team')?p.live:'all'}
-function canDel(x){return canLive()&&(x.by===ui.me||isAdmin())}
+function canDel(x){return isAdmin()&&!ui.realMe}
 function liveSheet(){
   var al=liveAllowed();var f=ui.liveForm||{type:'aviso',text:'',time:'',aud:al[0],when:'now',at:''};if(!audOk(f.aud))f.aud=al[0];var sel=String(f.aud).split(',');
   var h='<div class="scrim" data-live="close"><div class="sheet" role="dialog" aria-modal="true" aria-label="Atualização ao vivo"><form class="sheet-in" id="liveform" autocomplete="off"><h3>Atualizar</h3>';
@@ -1132,7 +1132,7 @@ app.addEventListener('click',function(e){
     if(v==='all')cur=['all'];else if(i>=0){cur.splice(i,1)}else{cur=cur.filter(function(x){return x!=='all'});if(cur.length>=3){flash('Até 3 destinos por mensagem.');return}cur.push(v)}
     if(!cur.length)cur=[v];ui.liveForm.aud=cur.join(',');render();return}
   if(a==='when'){readLiveForm();ui.liveForm.when=t.dataset.v;if(t.dataset.v==='later'&&!ui.liveForm.at){var d=new Date(Date.now()+36e5);d.setMinutes(0,0,0);ui.liveForm.at=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)}render();return}
-  if(a==='del'){if(!liveDb||!canLive())return;var id=t.dataset.id;liveDb.collection('live').doc(id).delete().then(function(){flash('Atualização apagada.')}).catch(function(){flash('Não deu para apagar. Você precisa de acesso de edição ao app.')});return}
+  if(a==='del'){if(!liveDb||!isAdmin())return;var id=t.dataset.id;liveDb.collection('live').doc(id).delete().then(function(){flash('Atualização apagada.')}).catch(function(){flash('Não deu para apagar. Você precisa de acesso de edição ao app.')});return}
 });
 app.addEventListener('submit',function(e){
   if(e.target.id!=='liveform')return;e.preventDefault();readLiveForm();
@@ -1447,7 +1447,7 @@ var reconAssets=null;ui.recon=[];
 /* fotos do reconhecimento: ficam 4 dias e depois saem do banco e do armazenamento */
 var RECON_DAYS=4,reconGone={};
 function reconOld(x){var t=Date.parse(x.at||'');return !isNaN(t)&&Date.now()-t>RECON_DAYS*864e5}
-function reconSweep(){if(!liveDb)return;ui.recon.forEach(function(x){if(!reconOld(x)||reconGone[x.id]||(x.asset&&!reconAssets))return;reconGone[x.id]=1;
+function reconSweep(){if(!liveDb||!isAdmin())return;ui.recon.forEach(function(x){if(!reconOld(x)||reconGone[x.id]||(x.asset&&!reconAssets))return;reconGone[x.id]=1;
   var rmAsset=function(){if(x.asset&&reconAssets)return reconAssets.delete(x.asset).catch(function(){})};
   Promise.resolve(rmAsset()).then(function(){return liveDb.collection('recon').doc(x.id).delete()}).catch(function(){delete reconGone[x.id]})})}
 function canRecon(){var p=person(ui.realMe||ui.me);return !!p&&!ui.realMe&&(p.team==='seg'||p.admin||hidAdm(p))}
@@ -1455,7 +1455,7 @@ function reconSrc(x){return x.url&&/^(https:\/\/|\/_blob\/)/.test(x.url)?x.url:(
 function reconAlbum(d){var ph=ui.recon.filter(function(x){return x.day===d.id&&reconSrc(x)&&!reconOld(x)}),up=canRecon()&&liveDb&&reconAssets;
   if(!ph.length&&!up&&!liveDb)return '';
   var h='<div class="vt"><div class="lb">'+icon('palco')+'Reconhecimento em fotos'+(ph.length?' · '+ph.length:'')+'</div>';
-  if(ph.length)h+='<div class="album">'+ph.map(function(x){return '<figure><a href="'+esc(reconSrc(x))+'" target="_blank" rel="noopener"><img src="'+esc(reconSrc(x))+'" alt="'+esc(x.cap||'Foto do reconhecimento')+'" loading="lazy"></a>'+(x.cap?'<figcaption>'+esc(x.cap)+'</figcaption>':'')+(up&&x.by===(ui.me)?'<button type="button" class="rdel" data-recondel="'+esc(x.id)+'" aria-label="Apagar foto">×</button>':'')+'</figure>'}).join('')+'</div>';
+  if(ph.length)h+='<div class="album">'+ph.map(function(x){return '<figure><a href="'+esc(reconSrc(x))+'" target="_blank" rel="noopener"><img src="'+esc(reconSrc(x))+'" alt="'+esc(x.cap||'Foto do reconhecimento')+'" loading="lazy"></a>'+(x.cap?'<figcaption>'+esc(x.cap)+'</figcaption>':'')+(isAdmin()&&!ui.realMe?'<button type="button" class="rdel" data-recondel="'+esc(x.id)+'" aria-label="Apagar foto">×</button>':'')+'</figure>'}).join('')+'</div>';
   else h+='<div class="card-n">'+(up?'Nenhuma foto ainda. Adicione as fotos do reconhecimento do local.':'A segurança ainda não enviou as fotos do reconhecimento.')+'</div>';
   if(up)h+='<div class="fld" style="margin-top:8px"><label for="recon-cap">Legenda (opcional)</label><input id="recon-cap" placeholder="Ex.: entrada do camarim"></div><div class="btnrow" style="margin-top:6px"><label class="btn primary" style="display:inline-flex">Abrir a câmera<input type="file" accept="image/*" capture="environment" data-reconup="'+d.id+'" style="display:none"></label><label class="btn" style="display:inline-flex">Escolher da galeria<input type="file" accept="image/*" multiple data-reconup="'+d.id+'" style="display:none"></label></div><div class="card-n">As fotos ficam no app por '+RECON_DAYS+' dias e depois são apagadas sozinhas.</div><div class="card-n" id="recon-st"></div>';
   else if(canRecon()&&liveDb&&!reconAssets)h+='<div class="card-n">Envio de fotos indisponível neste acesso. Peça acesso de edição ao app.</div>';
@@ -1465,7 +1465,7 @@ app.addEventListener('change',function(e){var t=e.target;if(!t.dataset||!t.datas
   if(!fs.length)return;if(st)st.textContent='Enviando '+fs.length+' foto(s)…';
   fs.reduce(function(pr,fl){return pr.then(function(){return reconShrink(fl)}).then(function(b){return reconAssets.upload(b)}).then(function(r){n++;if(st)st.textContent='Enviadas '+n+' de '+fs.length;return liveDb.collection('recon').add({day:day,asset:String(r.id||''),url:String(r.url||''),cap:cap,by:ui.me,byName:p?p.name:'',at:new Date().toISOString()})})},Promise.resolve())
   .then(function(){flash('Fotos do reconhecimento enviadas.')}).catch(function(err){if(st)st.textContent='';flash(err&&err.code==='not_granted'?'Sem permissão para enviar fotos. Peça acesso de edição ao app.':'Não foi possível enviar a foto. Tente de novo.')})});
-app.addEventListener('click',function(e){var t=e.target.closest('[data-recondel]');if(!t||!liveDb)return;var id=t.dataset.recondel,x=ui.recon.filter(function(y){return y.id===id})[0];if(!x||x.by!==ui.me)return;
+app.addEventListener('click',function(e){var t=e.target.closest('[data-recondel]');if(!t||!liveDb)return;var id=t.dataset.recondel,x=ui.recon.filter(function(y){return y.id===id})[0];if(!x||!isAdmin())return;
   liveDb.collection('recon').doc(id).delete().then(function(){if(x.asset&&reconAssets)return reconAssets.delete(x.asset).catch(function(){})}).catch(function(){flash('Não foi possível apagar.')})});
 function reconInit(db){db.collection('recon').orderBy('at','asc').limit(500).onSnapshot(function(snap){ui.recon=snap.docs.map(function(d){var x=d.data()||{};return {id:d.id,day:String(x.day||''),asset:String(x.asset||''),url:String(x.url||''),cap:String(x.cap||''),by:String(x.by||''),at:String(x.at||'')}});
   try{reconSweep()}catch(e){}
