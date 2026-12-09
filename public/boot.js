@@ -70,6 +70,7 @@
       var res = r.data || {};
       var conflito = !res.ok || (res.conflitos && res.conflitos.length);
       if (res.ok) loadedAt = res.updated_at;
+      if (res.ok) { var nws = histNews(data); if (nws.length) pushSend('state', null, nws.slice(0, 3).join('\n')); }
       if (conflito) {
         var x = new Error('conflict'); x.code = 'conflict';
         setTimeout(function () { location.reload(); }, 2500);
@@ -142,6 +143,52 @@
       }
     });
     try { var sp = JSON.parse(sessionStorage.getItem('strada:pop') || 'null'); sessionStorage.removeItem('strada:pop'); if (sp) setTimeout(function () { pop('upd', sp.t, sp.b, null, 9000); }, 900); } catch (e) {}
+  }
+
+
+  /* ---------- push (aviso com o app fechado) ---------- */
+  var VAPID = 'BLHhSQV0N1LYVMJxZVrOrOMm60vW1zZBVMfVOhxP5X4ORfIHbWz7iVjo8asJ7nLK--PYjdCe6nlnBcYdvG_vAUU';
+  var lastStatePush = 0;
+  function pushSend(kind, id, summary) {
+    if (!sb) return;
+    if (kind === 'state') { if (Date.now() - lastStatePush < 90000) return; lastStatePush = Date.now(); }
+    try { sb.functions.invoke('push', { body: { kind: kind, id: id, summary: summary || '' } }).catch(function () {}); } catch (e) {}
+  }
+  window.STRADA_PUSH = pushSend;
+  function b64u(s) { var p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  function pushOk() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function subscribePush() {
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID) }); });
+    }).then(function (s) {
+      var j = s.toJSON();
+      return sb.rpc('inscrever_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent });
+    });
+  }
+  function setupPush() {
+    if (!sb || location.protocol !== 'https:') return;
+    if (!pushOk()) {
+      if (isIOS() && !standalone() && !lsGet('strada:iosdica')) {
+        lsSet('strada:iosdica', '1');
+        setTimeout(function () { pop('upd', 'Receba avisos no iPhone', 'No Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início". Abra o STRADA pelo ícone.', null, 15000); }, 2500);
+      }
+      return;
+    }
+    if (Notification.permission === 'granted') { subscribePush().catch(function () {}); return; }
+    if (Notification.permission === 'denied') return;
+    var last = +(lsGet('strada:pushask') || 0);
+    if (Date.now() - last < 6 * 3600 * 1000) return;
+    lsSet('strada:pushask', String(Date.now()));
+    setTimeout(function () {
+      pop('upd', 'Ativar notificações', 'Toque aqui para receber as atualizações mesmo com o celular bloqueado.', function () {
+        lsSet('strada:pushask', String(Date.now()));
+        Notification.requestPermission().then(function (r) {
+          if (r === 'granted') subscribePush().then(function () { pop('upd', 'Notificações ativadas', '', null, 4000); }).catch(function () { pop('upd', 'Não deu para ativar agora', 'Tente de novo mais tarde.', null, 5000); });
+        });
+      }, 0, 'pushask');
+    }, 2500);
   }
 
   /* ---------- coleções (docs) ---------- */
@@ -493,7 +540,7 @@
       var b = document.getElementById('boot'); if (b) b.remove();
       var s = document.createElement('script');
       s.src = '/app.js';
-      s.onload = function () { if (sb) { watchState(); watchDocs(); } };
+      s.onload = function () { if (sb) { watchState(); watchDocs(); setupPush(); } };
       document.body.appendChild(s);
     }).catch(function () {
       bootMsg('Não foi possível abrir', 'Verifique a internet e abra de novo.');

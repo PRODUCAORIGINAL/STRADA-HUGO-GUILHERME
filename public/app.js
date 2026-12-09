@@ -1167,7 +1167,7 @@ app.addEventListener('submit',function(e){
   var dd=sa||new Date(),dayS=('0'+dd.getDate()).slice(-2)+'/'+('0'+(dd.getMonth()+1)).slice(-2);
   var doc={at:new Date().toISOString(),day:dayS,type:f.type in LT?f.type:'aviso',time:f.time.trim().slice(0,12),text:f.text.trim().slice(0,140),aud:audOk(f.aud)?f.aud:liveAllowed()[0],by:p.id,byName:p.name};if(sa)doc.showAt=sa.toISOString();
   liveDb.collection('live').add(doc)
-   .then(function(){var an=audName(doc.aud);ui.liveSheet=false;ui.liveForm=null;flash((sa?'Agendado para '+('0'+sa.getHours()).slice(-2)+'h'+('0'+sa.getMinutes()).slice(-2)+' de '+dayS:'Enviado')+(an?' para '+an+'.':' para todos.'))})
+   .then(function(r){if(r&&r.id&&!sa&&window.STRADA_PUSH)window.STRADA_PUSH('live',r.id);var an=audName(doc.aud);ui.liveSheet=false;ui.liveForm=null;flash((sa?'Agendado para '+('0'+sa.getHours()).slice(-2)+'h'+('0'+sa.getMinutes()).slice(-2)+' de '+dayS:'Enviado')+(an?' para '+an+'.':' para todos.'))})
    .catch(function(err){if(btn){btn.disabled=false;btn.textContent='Enviar agora'}flash(err&&err.code==='not_granted'?'Sem permissão para postar. Peça acesso de edição ao app.':'Não foi possível enviar. Tente de novo.')});
 });
 if(window.claude&&window.claude.use){window.claude.use('db').then(function(db){
@@ -1616,7 +1616,7 @@ function chatListHtml(){
   var rx={};ui.chatR.forEach(function(x){if(x.room!==r)return;(rx[x.ref]=rx[x.ref]||{})[x.by]=x});
   return ms.map(function(m){var p=person(m.by),c=p?tcolor(p):'var(--ink-3)',rr=rx[m.id]||{},cnt={},mineR=rr[me]&&rr[me].emoji;Object.keys(rr).forEach(function(k){cnt[rr[k].emoji]=(cnt[rr[k].emoji]||0)+1});
     var rb=r.indexOf('dm:')===0?'':'<div class="rx">'+REACTS.map(function(q){return '<button type="button" data-chat="react" data-id="'+esc(m.id)+'" data-e="'+q[0]+'" aria-pressed="'+(mineR===q[0])+'">'+q[1]+' '+(m.by===me?'':q[2])+(cnt[q[0]]?' <b>'+cnt[q[0]]+'</b>':'')+'</button>'}).join('')+'</div>';
-    return '<div class="msg'+(m.by===me?' me':'')+'"><div class="m"><i style="background:'+c+'"></i>'+esc(m.byName||'?')+' · '+esc(hm(m.at))+'</div><div class="b">'+esc(m.text)+'</div>'+rb+'</div>'}).join('');
+    return '<div class="msg'+(m.by===me?' me':'')+'"><div class="m"><i style="background:'+c+'"></i>'+esc(m.byName||'?')+' · '+esc(hm(m.at))+(isAdmin()?' <button type="button" class="mdel" data-chat="del" data-id="'+esc(m.id)+'" aria-label="Apagar mensagem">Apagar</button>':'')+'</div><div class="b">'+esc(m.text)+'</div>'+rb+'</div>'}).join('');
 }
 function chatView(){
   var rs=myRooms();if(!rs.some(function(r){return r[0]===ui.chatRoom}))ui.chatRoom=rs[0][0];
@@ -1646,6 +1646,7 @@ app.addEventListener('click',function(e){
   if(a==='close'){ui.chatOpen=false;render();return}
   if(a==='room'){ui.chatRoom=t.dataset.r;render();return}
   if(a==='dmopen'){e.preventDefault();var pp=chatPerson();if(!pp)return;ui.chatRoom=dmId(pp.id,t.dataset.to);ui.chatOpen=true;render();var ti=document.getElementById('chatin');if(ti)ti.focus();return}
+  if(a==='del'){if(!liveDb||!isAdmin())return;if(!t.dataset.ok){t.dataset.ok='1';t.textContent='Confirmar?';setTimeout(function(){if(t.isConnected){delete t.dataset.ok;t.textContent='Apagar'}},4000);return}var id=t.dataset.id;liveDb.collection('chat').doc(id).delete().then(function(){ui.chat=ui.chat.filter(function(m){return m.id!==id});var l=document.getElementById('chatlist');if(l)l.innerHTML=chatListHtml()}).catch(function(){flash('Não deu para apagar a mensagem.')});return}
   if(a==='react'){var p=chatPerson();if(!liveDb||!p)return;var id=t.dataset.id,em=t.dataset.e,did='r_'+id+'_'+p.id,cur=ui.chatR.filter(function(x){return x.id===did})[0];
     var ref=liveDb.collection('chatr').doc(did);(cur&&cur.emoji===em?ref.delete():ref.set({room:ui.chatRoom,ref:id,emoji:em,by:p.id,at:new Date().toISOString()})).catch(function(){flash('Não foi possível reagir.')});return}
 });
@@ -1655,7 +1656,7 @@ app.addEventListener('submit',function(e){
   if(!myRooms().some(function(r){return r[0]===ui.chatRoom})||!canWrite(ui.chatRoom))return;
   var btn=e.target.querySelector('button');btn.disabled=true;
   liveDb.collection('chat').add({room:ui.chatRoom,at:new Date().toISOString(),by:p.id,byName:p.name,team:p.team,text:txt.slice(0,500)})
-   .then(function(){ui.chatDraft='';ta.value='';btn.disabled=false;ta.focus()})
+   .then(function(r){if(r&&r.id&&window.STRADA_PUSH)window.STRADA_PUSH('chat',r.id);ui.chatDraft='';ta.value='';btn.disabled=false;ta.focus()})
    .catch(function(err){btn.disabled=false;flash(err&&err.code==='not_granted'?'Sem permissão para escrever. Peça acesso de edição ao app.':'Não foi possível enviar. Tente de novo.')});
 });
 app.addEventListener('keydown',function(e){if(e.target.id==='chatin'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();var f=document.getElementById('chatform');if(f.requestSubmit)f.requestSubmit()}});
@@ -1664,6 +1665,7 @@ app.addEventListener('keydown',function(e){if(e.target.id==='chatin'&&e.key==='E
 function popUp(kind,title,body,onTap,ms,key){try{if(window.STRADA_POP)window.STRADA_POP(kind,title,body,onTap,ms,key)}catch(e){}}
 function livePop(x){popUp('live',(x.time?x.time+' · ':'')+x.text,'por '+(x.byName||'produção'),function(){ui.tab=ui.tab||'inicio';render();window.scrollTo(0,0)},9000,'live-'+x.id)}
 function chatPop(m,n){var rn=(myRooms().filter(function(r){return r[0]===m.room})[0]||[])[1]||'Chat';popUp('chat',rn+' · '+(m.byName||''),String(m.text||'').slice(0,140)+(n>1?' (+'+(n-1)+')':''),function(){ui.chatRoom=m.room;ui.chatOpen=true;render()},7000,'chat')}
+try{var qc=new URLSearchParams(location.search).get('chat');if(qc){ui.chatRoom=qc;ui.chatOpen=true;history.replaceState(null,'',location.pathname)}}catch(e){}
 function chatInit(db){
   db.collection('chatr').orderBy('at','desc').limit(1500).onSnapshot(function(snap){ui.chatR=snap.docs.map(function(d){var x=d.data()||{};return {id:d.id,room:String(x.room||''),ref:String(x.ref||''),emoji:String(x.emoji||''),by:String(x.by||'')}});
     if(ui.chatOpen){var l=document.getElementById('chatlist');if(l)l.innerHTML=chatListHtml()}},function(){});
