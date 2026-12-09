@@ -767,7 +767,7 @@ function admGeral(){
   h+='<section class="ablock"><div class="ablock-h"><h2>Ver o app como</h2><span class="sp"></span></div><div class="fld"><label for="f-viewas">Escolha uma pessoa para conferir o que ela vê</label><div class="pinrow"><select id="f-viewas" style="flex:1;background:var(--case);border:1px solid var(--line);border-radius:8px;padding:9px 10px">'+S.people.map(function(p){return '<option value="'+p.id+'"'+(p.id===ui.me?' selected':'')+'>'+esc(p.name)+' · '+esc(team(p).name)+'</option>'}).join('')+'</select><button class="btn primary" data-act="preview">Abrir</button></div></div></section>';
   h+='<section class="ablock"><div class="ablock-h"><h2>Google Agenda da equipe</h2><span class="sp"></span></div><form class="fld" id="gcalform" autocomplete="off"><label for="f-gcal">E-mail ou ID da agenda que aparece no app (só ADM altera)</label><div class="pinrow"><input id="f-gcal" name="gcal" style="flex:1" value="'+esc((S.tour&&S.tour.gcal)||'')+'" placeholder="agenda@gmail.com"><button type="submit" class="btn">Salvar</button></div></form><div class="card-n">A agenda precisa estar pública no Google para a equipe ver. Deixe vazio para tirar a agenda do app.</div></section>';
   var last=(S.history||[]).slice(0,3);
-  h+='<section class="ablock"><div class="ablock-h"><h2>Últimas alterações</h2><span class="sp"></span><button class="edit" data-adm="hist">Ver histórico</button></div><div class="alist">'+last.map(function(x){return '<div class="arow"><span class="t">'+esc(new Date(x.at).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}))+'</span><span class="m"><b>'+esc(x.by)+' · '+esc(x.action)+'</b><small>'+esc(x.what)+'</small></span><span></span></div>'}).join('')+'</div></section>';
+  h+='<section class="ablock"><div class="ablock-h"><h2>Últimas alterações</h2><span class="sp"></span><button class="edit" data-adm="hist">Ver histórico</button></div><div class="alist">'+last.map(function(x){return '<div class="arow"><span class="t">'+esc(new Date(x.at).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}))+'</span><span class="m"><b>'+esc(x.by)+' · '+esc(x.action)+'</b><small>'+esc(x.what)+'</small></span>'+hActs(x)+'</div>'+hRevPanel(x)}).join('')+'</div></section>';
   h+='<section class="ablock"><div class="ablock-h"><h2>Pendências</h2><span class="sp"></span></div><div class="alist">';
   if(!pend.length) h+='<div class="empty"><b>Nada pendente.</b></div>';
   pend.forEach(function(x){h+='<button type="button" class="arow warn" data-admday="'+x[0]+'"><span class="t">'+IC_ALERT.replace('<svg','<svg width="16" height="16"')+'</span><span class="m"><b>'+esc(x[1])+'</b><small>'+x[2]+'</small></span><span class="go">Abrir ›</span></button>'});
@@ -823,19 +823,46 @@ function admAvisos(){
   return h;
 }
 
+/* revisar e desfazer uma atualização a partir do histórico (só ADM, qualquer aparelho) */
+function hUndoable(x){return isAdmin()&&!ui.realMe&&x&&x.pub&&x.action!=='Publicou'&&x.action!=='Desfez'&&(S.history||[]).indexOf(x)>=0&&!(S.history||[]).some(function(y){return y.action==='Desfez'&&y.ref===x.at})&&!!(window.STRADA_AUTH&&STRADA_AUTH.revisar)}
+function hActs(x){if(!hUndoable(x))return '<span></span>';return '<span style="display:flex;gap:6px;flex-shrink:0"><button type="button" class="admin-link" data-hrev="'+esc(x.at)+'">'+(ui.hRev&&ui.hRev.at===x.at?'Fechar':'Revisar')+'</button></span>'}
+var HV_NAME={steps:'Roteiro',flights:'Voos',vans:'Vans',vansNote:'Obs. das vans',hotel:'Hotel',rooming:'Rooming',buses:'Ônibus',bags:'Bagagens',events:'Show',dayNotes:'Observações do dia',city:'Cidade',uf:'UF',gyn:'Saída de Goiânia',notices:'Avisos',artists:'Artístico',checklist:'Checklist'};
+function hvOne(o){if(o==null)return '';if(typeof o!=='object')return String(o);var a=[o.time,o.title||o.name||o.text||o.room||o.who||'',o.from&&o.to?o.from+' → '+o.to:'',o.flight||o.number||''].filter(Boolean);if(a.length)return a.join(' ');var k=Object.keys(o);return k.length?k.slice(0,4).map(function(q){return q+': '+(typeof o[q]==='object'?'…':String(o[q]))}).join(', '):''}
+function hvTxt(v){var t;if(v==null)t='';else if(Array.isArray(v))t=v.map(hvOne).filter(Boolean).join(' · ');else t=hvOne(v);t=String(t||'').trim();return t?(t.length>420?t.slice(0,420)+'…':t):'(vazio)'}
+function hRevPanel(x){var R=ui.hRev;if(!R||R.at!==x.at)return '';
+  var h='<div class="ablock" style="margin:6px 0 12px;padding:12px 14px">';
+  if(R.st==='load')return h+'<div class="card-n">Carregando o que mudou…</div></div>';
+  if(R.st==='err')return h+'<div class="card-n">'+esc(R.msg||'Não foi possível carregar.')+'</div></div>';
+  var D=R.data||{},M=D.mudancas||[],dias={};
+  if((D.entradas||[]).length>1)h+='<div class="card-n" style="margin-bottom:6px">Publicado junto: '+esc(D.entradas.join(' · '))+'</div>';
+  if(!M.length)h+='<div class="card-n">Nenhuma diferença encontrada nesta publicação.</div>';
+  M.forEach(function(m){if(m.dia)dias[m.dia]=m.onde;h+='<div style="padding:7px 0;border-top:1px solid rgba(255,255,255,.08)"><b>'+esc(m.onde)+' · '+esc(HV_NAME[m.campo]||m.campo)+'</b><div class="card-n">Antes: '+esc(hvTxt(m.antes))+'</div><div class="card-n">Depois: '+esc(hvTxt(m.depois))+'</div></div>'});
+  h+='<div class="sheet-actions" style="margin-top:10px;flex-wrap:wrap;gap:8px">'+Object.keys(dias).slice(0,3).map(function(id){return '<button type="button" class="btn" data-admday="'+esc(id)+'">Editar '+esc(String(dias[id]).split(' · ')[0])+'</button>'}).join('')+'<span class="sp"></span><button type="button" class="btn primary" data-hundo="'+esc(x.at)+'">Desfazer esta atualização</button></div>';
+  h+='<div class="card-n" style="margin-top:6px">Desfazer volta só o que esta publicação mudou. O que outras pessoas mudaram depois continua.</div>';
+  return h+'</div>'}
+app.addEventListener('click',function(e){
+  if(e.target.closest('[data-hver]')&&isAdmin()&&window.STRADA_AUTH&&STRADA_AUTH.versoes){STRADA_AUTH.versoes();return}
+  var t=e.target.closest('[data-hrev],[data-hundo]');if(!t||!isAdmin()||!window.STRADA_AUTH)return;
+  if(t.dataset.hrev!=null){var at=t.dataset.hrev;if(ui.hRev&&ui.hRev.at===at){ui.hRev=null;render();return}
+    ui.hRev={at:at,st:'load'};render();
+    STRADA_AUTH.revisar(at).then(function(d){if(!ui.hRev||ui.hRev.at!==at)return;ui.hRev=d&&d.ok?{at:at,st:'ok',data:d}:{at:at,st:'err',msg:(d&&d.motivo)?'Não dá para revisar: '+d.motivo+'.':'Não foi possível carregar.'};render()},function(){if(ui.hRev&&ui.hRev.at===at){ui.hRev={at:at,st:'err'};render()}});return}
+  if(t.dataset.hundo!=null){if(!t.dataset.ok){t.dataset.ok='1';t.textContent='Toque de novo para confirmar';return}
+    t.disabled=true;t.textContent='Desfazendo…';
+    STRADA_AUTH.desfazer(t.dataset.hundo).then(function(d){if(d&&d.ok){flash('Atualização desfeita para todos.'+(d.conflitos&&d.conflitos.length?' Ficou como está o que mudou depois: '+d.conflitos.slice(0,4).join(', ')+'.':''));setTimeout(function(){location.reload()},1600)}else{t.disabled=false;t.textContent='Não deu'+(d&&d.motivo?': '+d.motivo:'')}},function(){t.disabled=false;t.textContent='Não deu. Tente de novo.'})}
+});
 function admHistorico(){
   var Hs=(S.history||[]).concat(liveHist()).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at)}), f=ui.hFilter||'';
   var authors=[];Hs.forEach(function(x){if(authors.indexOf(x.by)<0)authors.push(x.by)});
   var h='<section class="ablock"><div class="seg" role="group" aria-label="Filtrar por pessoa" style="flex-wrap:wrap;border-radius:14px"><button type="button" data-hf="" aria-pressed="'+(!f)+'">Todos</button>'+authors.map(function(a){return '<button type="button" data-hf="'+esc(a)+'" aria-pressed="'+(f===a)+'">'+esc(a)+'</button>'}).join('')+'</div>';
   var list=Hs.filter(function(x){return !f||x.by===f});
   var pend=Hs.filter(function(x){return !x.pub}).length;
-  h+='<div class="card-n">'+list.length+' registros'+(pend?' · <b style="color:var(--alert)">'+pend+' ainda não publicados</b>':'')+'</div></section>';
+  h+='<div class="card-n">'+list.length+' registros'+(pend?' · <b style="color:var(--alert)">'+pend+' ainda não publicados</b>':'')+'</div>'+(isAdmin()&&!ui.realMe&&window.STRADA_AUTH&&STRADA_AUTH.versoes?'<div class="sheet-actions" style="margin-top:8px"><span class="card-n" style="flex:1">Para desfazer uma atualização, toque em Revisar no item. Para voltar a logística inteira para um horário ou baixar uma cópia:</span><button type="button" class="btn" data-hver="1">Versões e cópia</button></div>':'')+'</section>';
   var cur='';
   list.forEach(function(x){
     var dt=new Date(x.at), dkey=dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',weekday:'short'});
     if(dkey!==cur){if(cur)h+='</div></section>';cur=dkey;h+='<section class="ablock"><div class="ablock-h"><h2>'+esc(dkey)+'</h2><span class="sp"></span></div><div class="alist">'}
     var pp=S.people.filter(function(p){return p.name===x.by||p.name.split(' ')[0]===x.by})[0];
-    h+='<div class="arow"'+(x.pub?'':' style="border-color:var(--tape)"')+'>'+(pp?av(pp):'<span class="av" style="background:var(--ink-3)">'+esc(initials(x.by))+'</span>')+'<span class="m"><b>'+esc(x.by)+' · '+esc(x.action)+(x.pub?'':' <span class="upd" style="background:var(--tape);color:var(--tape-ink)">Não publicado</span>')+'</b><small>'+esc(x.what)+(x.day?' · dia '+esc(x.day):'')+(x.src==='grupo'?' · via WhatsApp':x.src==='live'?' · Ao vivo':'')+'</small></span><span class="go mono">'+esc(dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))+'</span></div>';
+    h+='<div class="arow"'+(x.pub?'':' style="border-color:var(--tape)"')+'>'+(pp?av(pp):'<span class="av" style="background:var(--ink-3)">'+esc(initials(x.by))+'</span>')+'<span class="m"><b>'+esc(x.by)+' · '+esc(x.action)+(x.pub?'':' <span class="upd" style="background:var(--tape);color:var(--tape-ink)">Não publicado</span>')+'</b><small>'+esc(x.what)+(x.day?' · dia '+esc(x.day):'')+(x.src==='grupo'?' · via WhatsApp':x.src==='live'?' · Ao vivo':'')+'</small></span><span class="go mono">'+esc(dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}))+'</span>'+hActs(x)+'</div>'+hRevPanel(x);
   });
   if(cur)h+='</div></section>';
   if(!list.length)h+='<div class="empty"><b>Nenhum registro.</b></div>';

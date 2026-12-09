@@ -348,7 +348,10 @@
 
   window.STRADA_AUTH = {
     signOut: signOut,
+    versoes: function () { if (perfil && perfil.adm && sb) showVersions(); },
     hiddenAdm: function (id) { return !!(perfil && perfil.adm && perfil.pessoa_id === id); },
+    revisar: function (at) { return sb.rpc('revisar_entrada', { p_at: String(at) }).then(function (r) { if (r.error) throw r.error; return r.data; }); },
+    desfazer: function (at) { return sb.rpc('desfazer_entrada', { p_at: String(at), p_client: CLIENT }).then(function (r) { if (r.error) throw r.error; return r.data; }); },
     changePin: function () { if (perfil && perfil.uid) showPinChange(false, perfil.uid, perfil.usuario); }
   };
 
@@ -362,7 +365,7 @@
     var t = ev.target && ev.target.closest && ev.target.closest('[data-strada-pin]');
     if (t) { ev.preventDefault(); window.STRADA_AUTH.changePin(); }
   });
-  new MutationObserver(function () { addPinButton(); addVerButton(); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(function () { addPinButton(); }).observe(document.documentElement, { childList: true, subtree: true });
 
   /* ---------- Versões (só ADM): voltar uma publicação e baixar uma cópia ---------- */
   function addVerButton() {
