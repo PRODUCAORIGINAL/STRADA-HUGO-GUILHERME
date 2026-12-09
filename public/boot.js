@@ -75,24 +75,31 @@
         setTimeout(function () { location.reload(); }, 1800);
       } else {
         lsSet(CACHE_KEY, JSON.stringify(data));
+        // "Descartar" passa a voltar para esta versão publicada, não para a que abriu
+        var stEl = document.getElementById('state'); if (stEl) stEl.textContent = JSON.stringify(data).replace(/</g, '\\u003c');
       }
       return { ok: true };
     });
   }
 
+  function dirty() { try { return !!(window.STRADA_DIRTY && window.STRADA_DIRTY()); } catch (e) { return false; } }
+  function showUpd(txt, canReload) {
+    var b = document.getElementById('strada-upd');
+    if (!b) { b = document.createElement('button'); b.id = 'strada-upd'; b.type = 'button'; document.body.appendChild(b); }
+    b.textContent = txt;
+    b.onclick = function () { if (canReload && !dirty()) location.reload(); else b.remove(); };
+  }
   function watchState() {
     sb.channel('state').on('postgres_changes', { event: '*', schema: 'public', table: 'app_state' }, function (p) {
       var n = p.new || {};
       if (n.updated_by === CLIENT || !n.updated_at || n.updated_at === loadedAt) return;
+      // quem está editando não perde nada: as mudanças dele são juntadas no banco quando publicar
+      if (dirty()) { showUpd('Outra pessoa publicou · suas mudanças serão juntadas ao publicar', false); return; }
       if (document.hidden) { location.reload(); return; }
-      if (document.getElementById('strada-upd')) return;
-      var b = document.createElement('button');
-      b.id = 'strada-upd'; b.type = 'button'; b.textContent = 'Logística atualizada · toque para ver';
-      b.onclick = function () { location.reload(); };
-      document.body.appendChild(b);
+      showUpd('Logística atualizada · toque para ver', true);
     }).subscribe();
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && document.getElementById('strada-upd')) location.reload();
+      if (!document.hidden && document.getElementById('strada-upd') && !dirty()) location.reload();
     });
   }
 

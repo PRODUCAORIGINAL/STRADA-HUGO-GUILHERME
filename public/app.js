@@ -953,7 +953,7 @@ function sheetView(){
 }
 function find(arr,id){for(var i=0;i<arr.length;i++) if(arr[i].id===id) return arr[i]; return null}
 var KIND={bag:'bagagens e materiais',step:'etapa',van:'van',notice:'aviso',hotel:'hotel',day:'dia',event:'evento',flight:'voo',bus:'ônibus',gyn:'bus saindo de Goiânia',clt:'aviso CLT',veh:'carro do artístico',person:'pessoa',check:'item do checklist'};
-function logH(action,what,dd){var p=person(ui.me);S.history=S.history||[];S.history.unshift({at:new Date().toISOString(),by:p?p.name:'Produção',action:action,what:what,day:dd||'',pub:false})}
+function logH(action,what,dd){var p=person(ui.me);S.history=S.history||[];S.history.unshift({at:new Date().toISOString(),by:p&&(p.admin||!hidAdm(p))?p.name:'Produção',action:action,what:what,day:dd||'',pub:false})}
 function saveSheet(form){
   if(ui.sheet&&!sheetAllowed(ui.sheet.kind)){ui.sheet=null;flash('Sem permissão para este item.');return}
   var s=ui.sheet, d=day(ui.day), fd=new FormData(form), g=function(k){return (fd.get(k)||'').toString().trim()};
@@ -1260,7 +1260,6 @@ function quickUpdView(){
   h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(QU.file?esc(QU.file.name.slice(0,28)):'Anexar PDF ou .txt')+'<input type="file" id="qu-file" accept="application/pdf,.pdf,text/plain,.txt" hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-qu="go"'+(QU.busy?' disabled':'')+'>'+(QU.busy?'Lendo…':'Ler e atualizar')+'</button></div>';
   if(QU.msg) h+='<div class="card-n" style="margin-top:8px">'+esc(QU.msg)+'</div>';
   h+='<div class="sheet-actions" style="margin-top:10px"><span class="card-n" style="flex:1">Juntar horários repetidos que já estão no app (ex.: a mesma saída de ônibus escrita duas vezes).</span><button type="button" class="btn" data-qu="dedupe">Revisar repetidos</button></div>';
-  h+=quLogView();
   return h+'</section>';
 }
 function quLabel(c){
@@ -1380,7 +1379,6 @@ function quApply(){
       logH('Atualizou',d.dd+'/'+d.mm+' '+d.city+' (pelo texto/PDF enviado)',d.dd+'/'+d.mm);n++}
   });
   var dup=quDedupeAll();
-  if(n||dup)quLogAdd({id:uid('u'),at:new Date().toISOString(),src:quSrc,n:n,labels:quLabels.slice(0,40),before:quBefore,after:JSON.stringify(S)});
   S.updatedAt=new Date().toISOString();ui.dirty=true;QU.plan=null;QU.text='';QU.file=null;QU.msg=n+' mudança(s) aplicada(s) e publicada(s) para todos.'+(dup?' '+dup+' item(ns) repetido(s) juntado(s).':'');render();if(n||dup)publish();
 }
 app.addEventListener('click',function(e){var t=e.target.closest('[data-qu]');if(!t||!isAdmin())return;var a=t.dataset.qu;
@@ -1652,7 +1650,8 @@ function chatInit(db){
 
 var artifactApi=null, artifactReady=false;
 if(window.claude&&window.claude.use){window.claude.use('artifact').then(function(a){artifactApi=a;artifactReady=true}).catch(function(){artifactReady=true})}
-var autoPubT=0;setInterval(function(){if(!ui.dirty||ui.sheet||ui.pubStop||Date.now()-(ui.pubFail||0)<60000||(typeof QU!=='undefined'&&QU.plan)||!artifactApi||!isAdmin()||ui.realMe){autoPubT=0;return}if(++autoPubT>=2){autoPubT=0;publish()}},3000);
+window.STRADA_DIRTY=function(){return !!(ui.dirty||ui.sheet||ui.pubBusy)};
+var autoPubT=0;setInterval(function(){if(!ui.dirty||ui.sheet||ui.pubStop||Date.now()-(ui.pubFail||0)<60000||(typeof QU!=='undefined'&&QU.plan)||!artifactApi||!isEditor()||ui.realMe){autoPubT=0;return}if(++autoPubT>=2){autoPubT=0;publish()}},3000);
 function publish(){
   if(!artifactApi){flash('Publicação indisponível aqui. Abra o app pelo link do claude.ai com permissão de edição.');return}
   ui.toast='Publicando…';render();
