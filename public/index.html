@@ -20,7 +20,14 @@
 #boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1a0a0a;color:#fefda6;font:700 13px/1.4 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:24px}
 #boot img{width:84px;height:84px;border-radius:20px}
 #boot p{margin:0;max-width:320px;text-transform:none;letter-spacing:0;font-weight:500;opacity:.85}
-#strada-upd{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 10px);z-index:9999;background:#e6934a;color:#1a0a0a;border:0;border-radius:99px;padding:10px 16px;font:800 13px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#strada-pops{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9999;display:grid;gap:8px;width:min(94vw,460px);pointer-events:none}
+.spop{pointer-events:auto;position:relative;text-align:left;display:grid;gap:2px;width:100%;background:#211420;color:#f6f1e3;border:1px solid #3d2738;border-left:5px solid #e6934a;border-radius:14px;padding:10px 34px 11px 13px;font:600 14px/1.35 system-ui,-apple-system,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:spopIn .28s ease-out;cursor:pointer}
+.spop.out{opacity:0;transform:translateY(-8px);transition:.3s}
+.spop-live{border-left-color:#e5483d}.spop-chat{border-left-color:#4f8cff}
+.spop-k{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#e6934a}.spop-live .spop-k{color:#ff7a6e}.spop-chat .spop-k{color:#8db4ff}
+.spop b{font-weight:800;font-size:15px}.spop-b{white-space:pre-line;color:#cfc6b8;font-size:13px;max-height:5.6em;overflow:hidden}
+.spop i{position:absolute;top:6px;right:10px;font-style:normal;font-size:20px;color:#85827c;padding:2px 4px}
+@keyframes spopIn{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
 </style>
 <style id="css">
 /* Layout: identidade "Colecionando Momentos" — fundo noite (vinho → azul profundo), creme como acento, gradiente vermelho/laranja do pôster nas aberturas. Coluna única mobile, régua de dias, timeline vertical, abas embaixo. Tema escuro único. */

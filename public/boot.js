@@ -48,7 +48,7 @@
   function fetchState() {
     return sb.from('app_state').select('data,updated_at').eq('id', 'main').maybeSingle().then(function (r) {
       if (r.error) throw r.error;
-      if (r.data) { loadedAt = r.data.updated_at; lsSet(CACHE_KEY, JSON.stringify(r.data.data)); return r.data.data; }
+      if (r.data) { loadedAt = r.data.updated_at; markHist(r.data.data); lsSet(CACHE_KEY, JSON.stringify(r.data.data)); return r.data.data; }
       // Primeira vez: o banco está vazio, sobe a logística atual do protótipo.
       return seed().then(function (s) {
         return sb.rpc('publicar_estado', { p_novo: s, p_base_at: null, p_client: 'seed' })
@@ -79,7 +79,7 @@
         // gravou, e entrou junto o que outra pessoa publicou: recarrega para mostrar tudo
         setTimeout(function () { location.reload(); }, 1800);
       } else {
-        lsSet(CACHE_KEY, JSON.stringify(data));
+        lsSet(CACHE_KEY, JSON.stringify(data)); markHist(data);
         // "Descartar" passa a voltar para esta versão publicada, não para a que abriu
         var stEl = document.getElementById('state'); if (stEl) stEl.textContent = JSON.stringify(data).replace(/</g, '\\u003c');
       }
@@ -88,24 +88,60 @@
   }
 
   function dirty() { try { return !!(window.STRADA_DIRTY && window.STRADA_DIRTY()); } catch (e) { return false; } }
-  function showUpd(txt, canReload) {
-    var b = document.getElementById('strada-upd');
-    if (!b) { b = document.createElement('button'); b.id = 'strada-upd'; b.type = 'button'; document.body.appendChild(b); }
-    b.textContent = txt;
-    b.onclick = function () { if (canReload && !dirty()) location.reload(); else b.remove(); };
+  /* ---------- pop-ups de atualização ---------- */
+  var seenHist = {};
+  function markHist(data) { ((data && data.history) || []).forEach(function (h) { if (h && h.at) seenHist[h.at] = 1; }); }
+  function histNews(data) {
+    var out = [];
+    ((data && data.history) || []).forEach(function (h) {
+      if (!h || !h.at || seenHist[h.at] || h.action === 'Publicou') return;
+      out.push((h.by ? h.by + ' · ' : '') + [h.action, h.what].filter(Boolean).join(': ') + (h.day ? ' (' + h.day + ')' : ''));
+    });
+    return out;
+  }
+  function popBox() {
+    var c = document.getElementById('strada-pops');
+    if (!c) { c = document.createElement('div'); c.id = 'strada-pops'; c.setAttribute('role', 'status'); c.setAttribute('aria-live', 'polite'); document.body.appendChild(c); }
+    return c;
+  }
+  // kind: upd | live | chat · onTap: função opcional · ms: tempo na tela (0 = fica até tocar)
+  function pop(kind, title, body, onTap, ms, key) {
+    var c = popBox();
+    if (key) { var old = c.querySelector('[data-key="' + key + '"]'); if (old) old.remove(); }
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'spop spop-' + (kind || 'upd'); if (key) b.setAttribute('data-key', key);
+    var lab = { upd: 'Atualização', live: 'Ao vivo', chat: 'Chat' }[kind] || 'Aviso';
+    b.innerHTML = '<span class="spop-k">' + lab + '</span><b></b><span class="spop-b"></span><i aria-hidden="true">×</i>';
+    b.querySelector('b').textContent = title || '';
+    b.querySelector('.spop-b').textContent = body || '';
+    if (!body) b.querySelector('.spop-b').remove();
+    b.onclick = function (e) { b.remove(); if (e.target.tagName !== 'I' && onTap) onTap(); };
+    c.insertBefore(b, c.firstChild);
+    while (c.children.length > 3) c.lastChild.remove();
+    try { if (navigator.vibrate) navigator.vibrate(kind === 'chat' ? 60 : [80, 60, 80]); } catch (e) {}
+    if (ms !== 0) setTimeout(function () { if (b.parentNode) { b.classList.add('out'); setTimeout(function () { b.remove(); }, 300); } }, ms || 7000);
+    return b;
+  }
+  window.STRADA_POP = pop;
+  function showUpd(txt, canReload, body) {
+    pop('upd', txt, body || '', function () { if (canReload && !dirty()) location.reload(); }, 0, 'state');
   }
   function watchState() {
     sb.channel('state').on('postgres_changes', { event: '*', schema: 'public', table: 'app_state' }, function (p) {
       var n = p.new || {};
       if (n.updated_by === CLIENT || !n.updated_at || n.updated_at === loadedAt) return;
+      var news = histNews(n.data), body = news.slice(0, 3).join('\n') + (news.length > 3 ? '\n+' + (news.length - 3) + ' alterações' : '');
       // quem está editando não perde nada: as mudanças dele são juntadas no banco quando publicar
-      if (dirty()) { showUpd('Outra pessoa publicou · suas mudanças serão juntadas ao publicar', false); return; }
-      if (document.hidden) { location.reload(); return; }
-      showUpd('Logística atualizada · toque para ver', true);
+      if (dirty()) { showUpd('Outra pessoa publicou', false, (body ? body + '\n' : '') + 'Suas mudanças serão juntadas ao publicar.'); return; }
+      if (document.hidden) { try { sessionStorage.setItem('strada:pop', JSON.stringify({ t: 'Atualizado enquanto você estava fora', b: body })); } catch (e) {} location.reload(); return; }
+      showUpd('Logística atualizada · toque para ver', true, body);
     }).subscribe();
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && document.getElementById('strada-upd') && !dirty()) location.reload();
+      if (!document.hidden && document.querySelector('#strada-pops [data-key="state"]') && !dirty()) {
+        try { var el = document.querySelector('#strada-pops [data-key="state"] .spop-b'); sessionStorage.setItem('strada:pop', JSON.stringify({ t: 'Atualizado enquanto você estava fora', b: el ? el.textContent : '' })); } catch (e) {}
+        location.reload();
+      }
     });
+    try { var sp = JSON.parse(sessionStorage.getItem('strada:pop') || 'null'); sessionStorage.removeItem('strada:pop'); if (sp) setTimeout(function () { pop('upd', sp.t, sp.b, null, 9000); }, 900); } catch (e) {}
   }
 
   /* ---------- coleções (docs) ---------- */

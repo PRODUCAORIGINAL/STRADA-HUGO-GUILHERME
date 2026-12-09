@@ -1085,7 +1085,7 @@ function liveSees1(au){var a=acc(),adm=isAdmin(),p=person(ui.me)||{};if(au==='ar
 function liveSees(x){if(x.by&&x.by===ui.me)return true;if(!liveDue(x)&&!isAdmin())return false;return String(x.aud||'all').split(',').some(liveSees1)}
 function liveVisible(){return (ui.live||[]).filter(liveSees)}
 var liveDueSeen={};function liveSeen0(){(ui.live||[]).forEach(function(x){if(liveDue(x))liveDueSeen[x.id]=1})}
-setInterval(function(){var nw=(ui.live||[]).filter(function(x){return !liveDueSeen[x.id]&&liveDue(x)});if(!nw.length)return;nw.forEach(function(x){liveDueSeen[x.id]=1});if(ui.me&&nw.some(function(x){return x.by!==ui.me&&liveSees(x)}))ping('live');if(!ui.sheet&&!ui.liveSheet)render()},20000);
+setInterval(function(){var nw=(ui.live||[]).filter(function(x){return !liveDueSeen[x.id]&&liveDue(x)});if(!nw.length)return;nw.forEach(function(x){liveDueSeen[x.id]=1});var nw2=nw.filter(function(x){return ui.me&&x.by!==ui.me&&liveSees(x)});if(nw2.length){ping('live');nw2.slice(0,2).forEach(function(x){livePop(x)})}if(!ui.sheet&&!ui.liveSheet)render()},20000);
 function liveHist(){return (ui.live||[]).map(function(x){return {at:x.at,by:x.byName||'Ao vivo',action:(LT[x.type]||LT.aviso)[0],what:(x.time?x.time+' · ':'')+x.text+(audName(x.aud)?' ('+audName(x.aud)+')':''),day:x.day||'',pub:true,src:'live'}})}
 function liveReal(d){var k=d.dd+'/'+d.mm;return (ui.live||[]).filter(function(x){return x.day===k&&(x.aud==='all'||x.aud==='art'||x.aud==='sec:seg'||x.aud==='sec:artc'||x.aud==='sec:trip')}).slice().reverse().map(function(x){return (x.time||'')+' · '+x.text+' ('+(x.byName||'')+')'})}
 function liveBar(){
@@ -1175,7 +1175,7 @@ if(window.claude&&window.claude.use){window.claude.use('db').then(function(db){
   db.collection('live').orderBy('at','desc').limit(80).onSnapshot(function(snap){clearTimeout(tm);var lfirst=liveState!=='on';liveState='on';var lprev={};(ui.live||[]).forEach(function(x){lprev[x.id]=1});
     ui.live=snap.docs.map(function(d){var x=d.data()||{};return {id:d.id,at:String(x.at||''),day:String(x.day||''),type:String(x.type||'aviso'),time:String(x.time||''),text:String(x.text||''),aud:String(x.aud||'all'),showAt:x.showAt?String(x.showAt):'',by:String(x.by||''),byName:String(x.byName||'')}});
     ui.live.sort(function(a,b){return (b.showAt||b.at)<(a.showAt||a.at)?-1:1});liveSeen0();
-    if(!lfirst&&ui.me&&ui.live.some(function(x){return !lprev[x.id]&&x.by!==ui.me&&liveSees(x)&&liveDue(x)}))ping('live');
+    if(!lfirst&&ui.me){var lnew=ui.live.filter(function(x){return !lprev[x.id]&&x.by!==ui.me&&liveSees(x)&&liveDue(x)});if(lnew.length){ping('live');lnew.slice(0,2).forEach(function(x){livePop(x)})}}
     if(ui.sheet||ui.liveSheet){var el=document.querySelector('.livebar');if(el){var tmp=document.createElement('div');tmp.innerHTML=liveBar();if(tmp.firstChild)el.replaceWith(tmp.firstChild)}}else render();
   },function(){clearTimeout(tm);liveState='off'});
 }).catch(function(){})}
@@ -1611,7 +1611,7 @@ function markSeen(r){var ms=ui.chat.filter(function(m){return m.room===r});if(ms
 function hm(iso){var d=new Date(iso);if(isNaN(d))return '';var t=('0'+d.getHours()).slice(-2)+'h'+('0'+d.getMinutes()).slice(-2),td=new Date();return d.toDateString()===td.toDateString()?t:('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' '+t}
 function chatListHtml(){
   var r=ui.chatRoom, me=ui.realMe||ui.me, ms=ui.chat.filter(function(m){return m.room===r});
-  if(chatState!=='on') return '<div class="empty"><b>Chat indisponível aqui.</b>Abra o app pelo link do claude.ai para conversar.</div>';
+  if(chatState!=='on') return '<div class="empty"><b>Chat indisponível aqui.</b>Sem conexão agora. O chat volta sozinho quando o sinal voltar.</div>';
   if(!ms.length) return '<div class="empty"><b>Nenhuma mensagem ainda.</b>Comece a conversa.</div>';
   var rx={};ui.chatR.forEach(function(x){if(x.room!==r)return;(rx[x.ref]=rx[x.ref]||{})[x.by]=x});
   return ms.map(function(m){var p=person(m.by),c=p?tcolor(p):'var(--ink-3)',rr=rx[m.id]||{},cnt={},mineR=rr[me]&&rr[me].emoji;Object.keys(rr).forEach(function(k){cnt[rr[k].emoji]=(cnt[rr[k].emoji]||0)+1});
@@ -1659,13 +1659,18 @@ app.addEventListener('submit',function(e){
    .catch(function(err){btn.disabled=false;flash(err&&err.code==='not_granted'?'Sem permissão para escrever. Peça acesso de edição ao app.':'Não foi possível enviar. Tente de novo.')});
 });
 app.addEventListener('keydown',function(e){if(e.target.id==='chatin'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();var f=document.getElementById('chatform');if(f.requestSubmit)f.requestSubmit()}});
+
+/* pop-ups (caixinha no topo) para ao vivo e chat; a de logística vem do boot.js */
+function popUp(kind,title,body,onTap,ms,key){try{if(window.STRADA_POP)window.STRADA_POP(kind,title,body,onTap,ms,key)}catch(e){}}
+function livePop(x){popUp('live',(x.time?x.time+' · ':'')+x.text,'por '+(x.byName||'produção'),function(){ui.tab=ui.tab||'inicio';render();window.scrollTo(0,0)},9000,'live-'+x.id)}
+function chatPop(m,n){var rn=(myRooms().filter(function(r){return r[0]===m.room})[0]||[])[1]||'Chat';popUp('chat',rn+' · '+(m.byName||''),String(m.text||'').slice(0,140)+(n>1?' (+'+(n-1)+')':''),function(){ui.chatRoom=m.room;ui.chatOpen=true;render()},7000,'chat')}
 function chatInit(db){
   db.collection('chatr').orderBy('at','desc').limit(1500).onSnapshot(function(snap){ui.chatR=snap.docs.map(function(d){var x=d.data()||{};return {id:d.id,room:String(x.room||''),ref:String(x.ref||''),emoji:String(x.emoji||''),by:String(x.by||'')}});
     if(ui.chatOpen){var l=document.getElementById('chatlist');if(l)l.innerHTML=chatListHtml()}},function(){});
   var tm=setTimeout(function(){if(chatState==='wait')chatState='off'},10000);chatState='wait';
   db.collection('chat').orderBy('at','desc').limit(400).onSnapshot(function(snap){clearTimeout(tm);var first=chatState!=='on';chatState='on';var prevIds={};ui.chat.forEach(function(m){prevIds[m.id]=1});
     ui.chat=snap.docs.map(function(d){var x=d.data()||{};return {id:d.id,room:String(x.room||''),at:String(x.at||''),by:String(x.by||''),byName:String(x.byName||''),text:String(x.text||'')}}).reverse();
-    if(!first&&ui.me){var mine=myRooms().map(function(r){return r[0]}),me=ui.realMe||ui.me;if(ui.chat.some(function(m){return !prevIds[m.id]&&m.by!==me&&mine.indexOf(m.room)>=0}))ping('chat')}
+    if(!first&&ui.me){var mine=myRooms().map(function(r){return r[0]}),me=ui.realMe||ui.me;var cnew=ui.chat.filter(function(m){return !prevIds[m.id]&&m.by!==me&&mine.indexOf(m.room)>=0});if(cnew.length){ping('chat');var lm=cnew[cnew.length-1];if(!(ui.chatOpen&&ui.chatRoom===lm.room))chatPop(lm,cnew.length)}}
     titleBadge();
     if(ui.chatOpen){var l=document.getElementById('chatlist');if(l){var near=l.scrollHeight-l.scrollTop-l.clientHeight<80;l.innerHTML=chatListHtml();markSeen(ui.chatRoom);if(near)chatScroll()}var rb=document.querySelector('.chatv .rooms');if(rb){var tmp=document.createElement('div');tmp.innerHTML=chatView();var nr=tmp.querySelector('.rooms');if(nr)rb.innerHTML=nr.innerHTML}}
     else if(ui.sheet||ui.liveSheet){var b=document.querySelector('.chatbtn');if(b){b.remove();chatBtnMount()}else chatBtnMount()}
@@ -1678,7 +1683,7 @@ if(window.claude&&window.claude.use){window.claude.use('artifact').then(function
 window.STRADA_DIRTY=function(){return !!(ui.dirty||ui.sheet||ui.pubBusy)};
 var autoPubT=0;setInterval(function(){if(!ui.dirty||ui.sheet||ui.pubStop||Date.now()-(ui.pubFail||0)<60000||(typeof QU!=='undefined'&&QU.plan)||!artifactApi||!isEditor()||ui.realMe){autoPubT=0;return}if(++autoPubT>=2){autoPubT=0;publish()}},3000);
 function publish(){
-  if(!artifactApi){flash('Publicação indisponível aqui. Abra o app pelo link do claude.ai com permissão de edição.');return}
+  if(!artifactApi){flash('Sem conexão para publicar agora. Tente de novo em instantes.');return}
   ui.toast='Publicando…';render();
   if(ui.pubBusy)return;ui.pubBusy=true;var bak=JSON.stringify(S.history||[]);(S.history||[]).forEach(function(x){x.pub=true});logH('Publicou','Versão publicada para a equipe','');S.history[0].pub=true;
   artifactApi.publish(buildDoc()).then(function(){ui.pubBusy=false;ui.dirty=false;flash('Publicado para todos.')}).catch(function(e){ui.pubBusy=false;ui.pubFail=Date.now();S.history=JSON.parse(bak);if(e&&(e.code==='not_granted'||e.code==='not_writer'))ui.pubStop=true;
