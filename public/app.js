@@ -272,9 +272,16 @@ function roteiroView(){
     });
     h+='</div>';
   } else h+='<div class="flag info">'+IC_INFO+'<span>Dia de deslocamento. Sem evento no roteiro.</span></div>';
-  h+=notesHtml(d.dayNotes,noteCtxRoteiro());
-  if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){h+=noteHtml('Bagagens e materiais: '+x.text,'all')});
   h+='</section>';
+  var myS=d.steps.filter(function(s){return applies(s.who,me)}),fs=myS[0],ls=myS[myS.length-1];
+  h+='<div class="vgrid">';
+  if(fs)h+='<div class="vt"><div class="lb">'+icon(fs.modal)+'Sua primeira etapa</div><div class="big">'+esc(fs.time||'')+'</div><div style="font-weight:700">'+esc(fs.title)+'</div></div>';
+  if(ls&&ls!==fs)h+='<div class="vt"><div class="lb">'+icon(ls.modal)+'Sua última etapa</div><div class="big">'+esc(ls.time||'')+'</div><div style="font-weight:700">'+esc(ls.title)+'</div></div>';
+  if(d.hotel&&d.hotel.name)h+='<div class="vt"><div class="lb">'+icon('hotel')+'Hotel</div><div style="font-weight:800;font-size:18px">'+esc(d.hotel.name)+'</div>'+(d.hotel.distance?'<div class="card-n">'+esc(d.hotel.distance)+' do evento</div>':'')+'</div>';
+  h+='</div>';
+  if(d.dayNotes&&d.dayNotes.length||d.bags&&d.bags.length){h+='<section class="sec"><div class="sec-h"><h2>Observações do dia</h2><span class="tape"></span></div>'+notesHtml(d.dayNotes,noteCtxRoteiro());
+    if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){h+=noteHtml('Bagagens e materiais: '+x.text,'all')});h+='</section>'}
+  if(isShowDay(d)&&!(d.gyn&&d.gyn.to)&&!(d.buses||[]).some(function(b){return dkey(d)&&b.to&&nrm(b.to).indexOf(nrm(d.city))>=0}))h+=legCard(d);
 
   // timeline
   h+='<section class="sec"><div class="sec-h"><h2>Timeline</h2><span class="tape"></span>'+(inl()?'<button class="edit add" data-act="add-step">+ Etapa</button>':'')+'</div>';
@@ -370,13 +377,39 @@ function painelView(){
   var p=person(ui.me), me=ui.me;
   var h='<section class="hello"><div class="eyebrow">Meu painel</div><h1 class="disp">'+esc(p.name)+'</h1><div class="teamtag"><i style="background:'+tcolor(p)+'"></i>'+esc(team(p).name)+(p.role?' · '+esc(p.role):'')+'</div>'+(p.fullName&&p.fullName!==p.name?'<div class="card-n">'+esc(p.fullName)+'</div>':'')+'</section>';
   var personalNotes=S.notices.filter(function(n){return n.text.indexOf(p.name.split(' ')[0])>=0});
-  personalNotes.forEach(function(n){h+='<div class="flag" style="margin-top:12px">'+IC_ALERT+'<span>'+esc(n.text)+'</span></div>'});
+  var du=(p.duties&&p.duties.length?p.duties:dutiesFor(p));
+  h+='<section class="sec"><div class="sec-h"><h2>Sua função</h2><span class="tape"></span></div><div class="vt"><div class="lb">'+icon('palco')+esc(p.role||team(p).name)+'</div><ul class="cklist">'+du.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div></section>';
+  var rem=remindersFor(p,personalNotes);
+  h+='<section class="sec"><div class="sec-h"><h2>Lembretes para você</h2><span class="tape"></span></div>'+(rem.length?rem.map(function(r){return '<div class="ncard rem'+(r[0]?' hot':'')+'"><div class="nb">'+(r[0]?'<b>'+esc(r[0])+'</b> ':'')+esc(r[1])+'</div></div>'}).join(''):'<div class="card-n">Nenhum lembrete agora.</div>')+'</section>';
   h+=painelTop(p);
   var k=todayKey(),ns0=nextShow().days,up=S.days.filter(function(d){return dkey(d)>=k&&ns0.indexOf(d)<0}),past=S.days.filter(function(d){return dkey(d)<k});
-  if(up.length) h+='<section class="sec"><div class="sec-h"><h2>Depois do próximo show</h2><span class="tape"></span></div>'+up.map(myDayHtml).join('')+'</section>';
+  if(up.length) h+='<details class="more"><summary>Depois do próximo show ('+up.length+' dia'+(up.length>1?'s':'')+')</summary>'+up.map(myDayHtml).join('')+'</details>';
   if(past.length) h+='<details class="more"><summary>Dias anteriores ('+past.length+')</summary>'+past.map(myDayHtml).join('')+'</details>';
   return h;
 }
+var DUTIES={prod:['Logística da turnê: roteiro, hotéis, vans, voos e ônibus','Manter o app atualizado para todos (Atualizar o app, Ao vivo)','Resolver pendências do dia com contratante e fornecedores'],
+ tec:['Montagem e desmontagem do show','Bater o ponto no início da montagem e no final','Bagagens e materiais técnicos combinados com o Japa'],
+ band:['Passagem de som e show','Instrumentos, malas e materiais combinados com o Jeff','Estar na van da banda no horário'],
+ seg:['Reconhecimento do local com fotos e vídeos no app','Escolta e trajetos dos artistas','EMB/DMB do camarim e clima no horário do show','Relatório do show no grupo do artístico'],
+ artc:['Acompanhar o artista em toda a logística do dia','Quartos, camarim e horários do artista','Falar com a segurança e com o Dandan quando mudar algo'],
+ trip:['Voo do jato: NOTAM, hangar, PAX e tempo','Avisar o acesso ao aeroporto e se tem raio-x'],
+ bus:['Rota do ônibus e horários de saída','Paradas e troca de motoristas (pausa de 30 min a cada 4 h)'],
+ cont:['Fotos e vídeos da turnê','Vai na van da Produção, principalmente na saída para o show'],
+ om:['Acompanhar a agenda e os shows da turnê']};
+function dutiesFor(p){var r=[];if(/camarim/i.test(p.role||''))r=['Camarim: local, pedidos e responsável no evento','Conferir o camarim antes da chegada dos artistas'];return r.concat(DUTIES[p.team]||['Acompanhar o roteiro e os avisos da produção'])}
+function remindersFor(p,pn){var r=[],nm=nextMine(),ns=nextShow().t,ev=ns.events.filter(function(e){return e.type==='show'})[0]||{};
+  (p.reminders||[]).forEach(function(t){r.push(['',t])});
+  (pn||[]).forEach(function(n){r.push(['Aviso:',n.text])});
+  if(nm)r.push([nm.s.time?nm.s.time+(dkey(nm.d)===todayKey()?' hoje':' · '+nm.d.dd+'/'+nm.d.mm):'',nm.s.title]);
+  var tk=p.team;
+  if(tk==='tec'&&ev.showtime)r.push(['Ponto:','bata no início da montagem e no final ('+ns.dd+'/'+ns.mm+')']);
+  if((tk==='band'||tk==='tec')&&ev.soundcheck)r.push(['Passagem:',ev.soundcheck+' em '+ns.city]);
+  if(tk==='seg')r.push(['Reconhecimento:','envie as fotos e vídeos do local de '+ns.city+' pela aba Segurança']);
+  if(tk==='bus')r.push(['Estrada:','confira as paradas e a troca de motoristas na aba Estrada']);
+  if(tk==='trip')r.push(['Voo:','confira o NOTAM e o tempo na aba Voo']);
+  if(/camarim/i.test(p.role||''))r.push(['Camarim:','confira os pedidos e o responsável na aba Camarim']);
+  ((S.sectorTips||{})[tk]||[]).forEach(function(t){r.push(['',t])});
+  return r}
 function myDayHtml(d){
     var p=person(ui.me), me=ui.me, h='';
     var steps=d.steps.filter(function(s){return applies(s.who,me)});
@@ -401,15 +434,24 @@ function isShowDay(d){return d.events.some(function(e){return e.type==='show'})}
 function nextShow(){var k=todayKey(),sh=S.days.filter(isShowDay);var t=sh.filter(function(d){return dkey(d)>=k})[0]||sh[sh.length-1]||S.days[0];var i=sh.indexOf(t),prev=i>0?dkey(sh[i-1]):0;return {t:t,days:S.days.filter(function(d){return dkey(d)>prev&&dkey(d)<=dkey(t)&&(dkey(d)>=k||d===t)})}}
 var WD=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 function dateInfo(d){var y=new Date().getFullYear(),dt=new Date(y,+d.mm-1,+d.dd),n=new Date(),t0=new Date(n.getFullYear(),n.getMonth(),n.getDate()),df=Math.round((dt-t0)/864e5);return {wd:WD[dt.getDay()],diff:df,txt:df===0?'Hoje':df===1?'Amanhã':df>1?'Em '+df+' dias':'Já passou'}}
+function agoTxt(iso){var t=Date.parse(iso);if(!t)return '';var m=Math.round((Date.now()-t)/60000);if(m<1)return 'agora';if(m<60)return 'há '+m+' min';var h=Math.round(m/60);if(h<24)return 'há '+h+' h';var d=Math.round(h/24);return d===1?'ontem':'há '+d+' dias'}
+function recentUpd(n){var me=person(ui.me)||{},hs=(S.history||[]).filter(function(x){return x&&x.at&&!/^(Publicou)$/.test(x.action||'')}).map(function(x){return {at:x.at,by:x.by,t:(x.action||'')+(x.what?': '+x.what:''),dd:x.dd||'',live:false}});
+  var lv=liveVisible().map(function(x){return {at:x.at,by:x.byName||'Ao vivo',t:(x.time?x.time+' · ':'')+x.text,dd:x.day||'',live:true}});
+  return hs.concat(lv).sort(function(a,b){return Date.parse(b.at)-Date.parse(a.at)}).slice(0,n||5)}
+function nextMine(){var k=todayKey(),r=null;S.days.some(function(d){if(dkey(d)<k)return false;var st=d.steps.filter(function(s){return applies(s.who,ui.me)});if(dkey(d)===k){var nw=new Date(),hm=nw.getHours()*60+nw.getMinutes();st=st.filter(function(s){var m=/(\d{1,2})h(\d{2})?/.exec(s.time||'');return !m||+m[1]*60+(+m[2]||0)>=hm-30})}if(st.length){r={d:d,s:st[0]};return true}return false});return r}
 function inicioView(){
-  var ns=nextShow(),d=ns.t,di=dateInfo(d),p=person(ui.me);
-  var h='<section class="dayhero"><div class="eyebrow">Próximo show · '+esc(di.wd)+', '+d.dd+'/'+d.mm+'</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1><span class="count">'+esc(di.txt)+'</span>';
-  d.events.forEach(function(e){h+='<div class="event"><div class="event-h"><span class="etype show">'+esc(({show:'Show',tv:'TV',pocket:'Pocket',part:'Part.'}[e.type]||e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div>'+venueHtml(e)+'<dl class="kv kv3"><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div><div></div></dl></div>'});
-  h+='</section>'+teamRoomCard();
-  h+=legCard(d);
-  h+='<section class="sec"><div class="sec-h"><h2>Sua logística até lá</h2><span class="tape"></span></div>';
-  ns.days.forEach(function(x){h+=myDayHtml(x)});
-  h+='</section>'+restOfWeekend(d)+'<div class="btnrow"><button type="button" class="btn primary" data-goday="'+d.id+'">Abrir o roteiro completo do dia</button>'+(canArtists()?'<button type="button" class="btn" data-tab="artistas">Ver a logística dos artistas</button>':'')+'</div>';
+  var ns=nextShow(),d=ns.t,di=dateInfo(d),p=person(ui.me),e=d.events.filter(function(z){return z.type==='show'})[0]||d.events[0]||{};
+  var h='<section class="dayhero"><div class="eyebrow">Próximo show · '+esc(di.wd)+', '+d.dd+'/'+d.mm+'</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1><span class="count">'+esc(di.txt)+'</span></section>';
+  h+='<div class="vgrid">';
+  h+='<div class="vt"><div class="lb">'+icon('palco')+'Show</div><div class="big" style="color:var(--tape)">'+(e.showtime?esc(e.showtime):ni())+'</div>'+(e.soundcheck?'<div class="card-n">Passagem '+esc(e.soundcheck)+'</div>':'')+(e.name?'<div class="card-n">'+esc(e.name)+'</div>':'')+venueHtml(e)+'</div>';
+  var nm=nextMine();
+  if(nm){var m=MODAL[nm.s.modal]||MODAL.chegada;h+='<div class="vt"><div class="lb">'+icon(nm.s.modal)+'Sua próxima etapa · '+(dkey(nm.d)===todayKey()?'hoje':esc(dateInfo(nm.d).wd.toLowerCase())+' '+nm.d.dd+'/'+nm.d.mm)+'</div><div class="big">'+esc(nm.s.time||'')+'</div><div style="font-weight:700">'+esc(nm.s.title)+'</div>'+(nm.s.note?'<div class="card-n">'+esc(nm.s.note)+'</div>':'')+'</div>'}
+  h+=teamRoomCard();
+  h+='</div>';
+  if(['band','tec','prod','cont'].indexOf(p.team)>=0)h+=legCard(d);
+  var ru=recentUpd(5);
+  h+='<section class="sec"><div class="sec-h"><h2>Atualizações recentes</h2><span class="tape"></span></div>'+(ru.length?'<div class="upds">'+ru.map(function(x){return '<div class="updr'+(x.live?' live':'')+'"><span class="ut">'+esc(agoTxt(x.at))+'</span><span class="um"><b>'+esc(x.by||'Produção')+(x.live?' · ao vivo':'')+'</b><span>'+esc(x.t)+'</span></span></div>'}).join('')+'</div>':'<div class="card-n">Nenhuma atualização por enquanto.</div>')+'</section>';
+  h+='<div class="btnrow"><button type="button" class="btn primary" data-goday="'+d.id+'">Ver o roteiro completo</button>'+(canArtists()?'<button type="button" class="btn" data-tab="artistas">Logística dos artistas</button>':'')+'</div>';
   return h;
 }
 function sectorPanel(p){
@@ -431,7 +473,6 @@ function sectorPanel(p){
     h+='</div>';
   });
   h+='</div>';
-  if(tips.length) h+='<details class="more"><summary>Lembretes do setor ('+tips.length+')</summary>'+tips.map(function(t){return '<div class="card-n">• '+esc(t)+'</div>'}).join('')+'</details>';
   return h+'</section>';
 }
 function painelTop(p){
@@ -458,8 +499,20 @@ function calView(skip){var C=S.calendar;if(!C||!C.items||!C.items.length)return 
   var k=function(x){return +x.date.replace(/-/g,'')},sk=function(x){if(!skip)return true;var p=x.date.split('-');return !S.artists.days.some(function(a){return +a.dd===+p[2]&&+a.mm===+p[1]})},up=C.items.filter(function(x){return k(x)>=t&&sk(x)}),past=C.items.filter(function(x){return k(x)<t&&sk(x)});
   return '<section class="sec"><div class="sec-h"><h2>Próximas datas</h2><span class="tape"></span></div>'+(up.length?up.map(row).join(''):'<div class="card-n">Nenhuma data futura na agenda.</div>')+(past.length?'<details class="more"><summary>Datas anteriores ('+past.length+')</summary>'+past.map(row).join('')+'</details>':'')+'<div class="note">'+esc(C.src||'')+'</div></section>';
 }
-function agendaView(){
-  var h='<section class="hello"><div class="eyebrow">'+esc(S.tour.scope)+'</div><h1 class="disp">Agenda</h1></section>'+calView()+gcalCard();
+function calGrid(){var C=S.calendar,items=(C&&C.items)||[],MO=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'],n=new Date(),by={};
+  items.forEach(function(x){(by[x.date]=by[x.date]||[]).push(x)});
+  var y=n.getFullYear(),m=n.getMonth(),last=items.reduce(function(a,x){var p=x.date.split('-');return Math.max(a,+p[0]*12+ +p[1]-1)},y*12+m),h='';
+  for(var mm=y*12+m;mm<=last&&mm<y*12+m+6;mm++){var Y=Math.floor(mm/12),M=mm%12,first=new Date(Y,M,1).getDay(),nd=new Date(Y,M+1,0).getDate();
+    h+='<section class="sec"><div class="sec-h"><h2>'+MO[M]+' '+Y+'</h2><span class="tape"></span></div><div class="calg"><span class="wd">D</span><span class="wd">S</span><span class="wd">T</span><span class="wd">Q</span><span class="wd">Q</span><span class="wd">S</span><span class="wd">S</span>';
+    for(var b=0;b<first;b++)h+='<span class="cc empty"></span>';
+    for(var dd=1;dd<=nd;dd++){var key=Y+'-'+('0'+(M+1)).slice(-2)+'-'+('0'+dd).slice(-2),it=by[key]||[],rd=S.days.filter(function(z){return +z.dd===dd&&+z.mm===M+1&&isShowDay(z)})[0],mine=rd&&rd.steps.some(function(s){return applies(s.who,ui.me)}),today=Y===n.getFullYear()&&M===n.getMonth()&&dd===n.getDate(),past=new Date(Y,M,dd)<new Date(n.getFullYear(),n.getMonth(),n.getDate());
+      var kind=it.length?(it[0].kind||'show'):(rd?'show':''),lbl=it.length?it[0].title:(rd?rd.city:'');lbl=String(lbl||'').replace(/^(show|pocket|tv)\s*[-:·]\s*/i,'').split(/[\/,·(]/)[0].trim();
+      var cls='cc'+(kind?' k-'+kind:'')+(today?' today':'')+(past?' past':'')+(mine?' mine':'');
+      h+=(rd?'<button type="button" class="'+cls+'" data-agprev="'+rd.id+'">':'<span class="'+cls+'"'+(lbl?' title="'+esc(it.length?it[0].title:lbl)+'"':'')+'>')+'<b>'+dd+'</b>'+(lbl?'<i>'+esc(lbl)+'</i>':'')+(rd?'</button>':'</span>')}
+    h+='</div></section>'}
+  return h+'<div class="callg"><span><i class="k-show"></i>Show</span><span><i class="k-voo"></i>Voo</span><span><i class="k-off"></i>Folga</span><span><i class="mine"></i>Você vai</span></div>'}
+function agendaView(){var cal=ui.agView!=='list';
+  var h='<section class="hello"><div class="eyebrow">'+esc(S.tour.scope)+'</div><h1 class="disp">Agenda</h1></section><div class="seg" role="group" aria-label="Visão"><button type="button" data-act="ag-cal" aria-pressed="'+cal+'">Calendário</button><button type="button" data-act="ag-list" aria-pressed="'+(!cal)+'">Lista</button></div>'+(cal?calGrid():calView())+gcalCard();
 
   h+='<section class="sec"><div class="sec-h"><h2>Voos da turnê</h2><span class="tape"></span></div>';
   var kf=todayKey(),fu='',fp='',np=0;
@@ -965,7 +1018,7 @@ function sheetView(){
     h+='<h3>'+(s.id!=null?'Editar carro':'Novo carro')+' · '+ad.dd+'/'+ad.mm+'</h3>'+inp('f-vv','veh','Veículo',vv.veh,'Jeep Commander preta · Hugo',1)+inp('f-vd','driver','Motorista',vv.driver)+'<div class="row2">'+inp('f-vp','phone','Telefone',vv.phone,'(49) 99999-0000')+inp('f-vpl','plate','Placa',vv.plate,'ABC1D23')+'</div><div class="note">Visível só no portal artístico completo (assessoria, segurança e produção).</div>';
   } else if(s.kind==='person'){
     var pp=s.id?person(s.id):{name:'',fullName:'',team:'nd',role:'',admin:false};
-    h+='<h3>'+(s.id?'Editar pessoa':'Nova pessoa')+'</h3><div class="row2">'+inp('f-pn','name','Nome no app',pp.name,'Lisboa',1)+inp('f-pf','fullName','Nome completo',pp.fullName)+'</div><div class="row2"><div class="fld"><label for="f-pt">Setor</label><select id="f-pt" name="team">'+Object.keys(S.teams).map(function(k){return '<option value="'+k+'"'+(pp.team===k?' selected':'')+'>'+S.teams[k].name+'</option>'}).join('')+'</select></div>'+inp('f-pr','role','Função',pp.role,'Roadie')+'</div><div class="fld"><label for="f-pa">Portal</label><select id="f-pa" name="access">'+[['team','Equipe'],['mix','Equipe + artístico (mescla)'],['artfull','Artístico completo'],['art','Artístico simplificado (artistas)']].map(function(o){return '<option value="'+o[0]+'"'+((pp.access||'team')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div><div class="picks"><label><input type="checkbox" name="admin"'+(pp.admin?' checked':'')+'>Acesso ADM (portal da produção)</label></div><div class="fld"><label for="f-pl">Ao vivo</label><select id="f-pl" name="live">'+[['','Não posta'],['art','Posta só para o artístico'],['team','Posta só para a equipe'],['all','Posta e escolhe o destino']].map(function(o){return '<option value="'+o[0]+'"'+((pp.live===true?'all':(pp.live||''))===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>';
+    h+='<h3>'+(s.id?'Editar pessoa':'Nova pessoa')+'</h3><div class="row2">'+inp('f-pn','name','Nome no app',pp.name,'Lisboa',1)+inp('f-pf','fullName','Nome completo',pp.fullName)+'</div><div class="row2"><div class="fld"><label for="f-pt">Setor</label><select id="f-pt" name="team">'+Object.keys(S.teams).map(function(k){return '<option value="'+k+'"'+(pp.team===k?' selected':'')+'>'+S.teams[k].name+'</option>'}).join('')+'</select></div>'+inp('f-pr','role','Função',pp.role,'Roadie')+'</div><div class="fld"><label for="f-pa">Portal</label><select id="f-pa" name="access">'+[['team','Equipe'],['mix','Equipe + artístico (mescla)'],['artfull','Artístico completo'],['art','Artístico simplificado (artistas)']].map(function(o){return '<option value="'+o[0]+'"'+((pp.access||'team')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div><div class="picks"><label><input type="checkbox" name="admin"'+(pp.admin?' checked':'')+'>Acesso ADM (portal da produção)</label></div><div class="fld"><label for="f-pl">Ao vivo</label><select id="f-pl" name="live">'+[['','Não posta'],['art','Posta só para o artístico'],['team','Posta só para a equipe'],['all','Posta e escolhe o destino']].map(function(o){return '<option value="'+o[0]+'"'+((pp.live===true?'all':(pp.live||''))===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div><div class="fld"><label for="f-pdu">Responsabilidades (uma por linha; vazio = padrão do setor)</label><textarea id="f-pdu" name="duties" rows="3">'+esc((pp.duties||[]).join('\n'))+'</textarea></div><div class="fld"><label for="f-prm">Lembretes só para esta pessoa (um por linha)</label><textarea id="f-prm" name="reminders" rows="3">'+esc((pp.reminders||[]).join('\n'))+'</textarea></div>';
   } else if(s.kind==='clt'){
     h+='<h3>Aviso para a técnica (CLT)</h3><div class="fld"><label for="f-clt">Texto</label><textarea id="f-clt" name="text" required>'+esc(S.cltNotice||'')+'</textarea></div><div class="note">Aparece só no Meu painel de quem é do setor Técnica.</div>';
   } else if(s.kind==='check'){
@@ -1024,7 +1077,7 @@ function saveSheet(form){
   } else if(s.kind==='veh'){
     var ad=S.artists.days.filter(function(x){return x.id===ui.aday})[0];ad.vehicles=ad.vehicles||[];var vv=s.id!=null?ad.vehicles[+s.id]:{};['veh','driver','phone','plate'].forEach(function(k){vv[k]=g(k)});vv.plate=vv.plate.toUpperCase();stamp(vv);if(s.id==null)ad.vehicles.push(vv);
   } else if(s.kind==='person'){
-    var pp=s.id?person(s.id):{id:uid('p')};pp.name=g('name');pp.fullName=g('fullName');pp.team=g('team');pp.role=g('role');pp.admin=fd.get('admin')!==null;pp.live=g('live')||false;pp.access=g('access')||'team';
+    var pp=s.id?person(s.id):{id:uid('p')};pp.name=g('name');pp.fullName=g('fullName');pp.team=g('team');pp.role=g('role');pp.admin=fd.get('admin')!==null;pp.live=g('live')||false;pp.access=g('access')||'team';var du=splitLines(g('duties')||''),rm=splitLines(g('reminders')||'');if(du.length)pp.duties=du;else delete pp.duties;if(rm.length)pp.reminders=rm;else delete pp.reminders;
     if(!s.id)S.people.push(pp);S.updatedAt=new Date().toISOString();ui.dirty=true;
   } else if(s.kind==='clt'){
     S.cltNotice=g('text');S.updatedAt=new Date().toISOString();ui.dirty=true;
@@ -1744,6 +1797,7 @@ app.addEventListener('click',function(e){
   if(a==='edit-bag'){ui.sheet={kind:'bag',id:t.dataset.id};render();return}
   if(!isAdmin()&&!ACT_KIND[a]&&['delete-item','discard','publish','edit-hotel'].indexOf(a)<0)return;
   if(a==='go-admin'){ui.mode='admin';LS.set('mode','admin');render();window.scrollTo(0,0);return}
+  if(a==='ag-cal'||a==='ag-list'){ui.agView=a==='ag-cal'?'cal':'list';render();return}
   if(a==='preview'){var v=document.getElementById('f-viewas').value;ui.realMe=ui.me;ui.me=v;ui.mode='team';ui.tab='roteiro';ui.artTab='dia';render();window.scrollTo(0,0);return}
   var SH={'add-day':['day'],'edit-day':['day',1],'add-event':['event'],'edit-event':['event',1],'add-flight':['flight'],'edit-flight':['flight',1],'edit-bus':['bus',1],'add-bus':['bus'],'edit-gyn':['gyn'],'edit-clt':['clt'],'add-veh':['veh'],'edit-veh':['veh',1],'add-person':['person'],'edit-person':['person',1],'add-check':['check'],'edit-check':['check',1]};
   if(SH[a]){var k=SH[a];ui.sheet={kind:k[0]};if(k[1])ui.sheet.id=(k[0]==='day'?ui.day:t.dataset.id);render();return}
