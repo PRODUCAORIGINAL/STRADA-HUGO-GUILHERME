@@ -250,7 +250,7 @@
   /* ---------- fotos (Storage) ---------- */
   var assets = {
     upload: function (blob) {
-      var ext = /png/.test(blob.type) ? 'png' : 'jpg';
+      var ty = blob.type || '', ext = /png/.test(ty) ? 'png' : /quicktime/.test(ty) ? 'mov' : /webm/.test(ty) ? 'webm' : /^video\//.test(ty) ? 'mp4' : 'jpg';
       var path = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
       return sb.storage.from('recon').upload(path, blob, { contentType: blob.type || 'image/jpeg' }).then(function (r) {
         if (r.error) throw fail(r.error);

@@ -1,6 +1,6 @@
 /* Service worker: o app abre mesmo sem sinal (ônibus, avião, camarim).
    Rede primeiro; sem rede, usa a última cópia. Dados do Supabase não passam por aqui. */
-var CACHE = 'strada-v16';
+var CACHE = 'strada-v17';
 var SHELL = ['/', '/index.html', '/app.js', '/boot.js', '/config.js', '/seed-state.json', '/vendor/supabase.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-180.png', '/icons/favicon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
