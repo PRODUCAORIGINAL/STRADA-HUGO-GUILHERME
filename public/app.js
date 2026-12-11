@@ -499,11 +499,15 @@ function calView(skip){var C=S.calendar;if(!C||!C.items||!C.items.length)return 
   var k=function(x){return +x.date.replace(/-/g,'')},sk=function(x){if(!skip)return true;var p=x.date.split('-');return !S.artists.days.some(function(a){return +a.dd===+p[2]&&+a.mm===+p[1]})},up=C.items.filter(function(x){return k(x)>=t&&sk(x)}),past=C.items.filter(function(x){return k(x)<t&&sk(x)});
   return '<section class="sec"><div class="sec-h"><h2>Próximas datas</h2><span class="tape"></span></div>'+(up.length?up.map(row).join(''):'<div class="card-n">Nenhuma data futura na agenda.</div>')+(past.length?'<details class="more"><summary>Datas anteriores ('+past.length+')</summary>'+past.map(row).join('')+'</details>':'')+'<div class="note">'+esc(C.src||'')+'</div></section>';
 }
+var CALR=[0,0],calX=null;
+app.addEventListener('touchstart',function(e){calX=e.target.closest&&e.target.closest('[data-calswipe]')?e.touches[0].clientX:null},{passive:true});
+app.addEventListener('touchend',function(e){if(calX==null)return;var dx=e.changedTouches[0].clientX-calX;calX=null;if(Math.abs(dx)<50)return;var nm=Math.max(CALR[0],Math.min(CALR[1],(ui.agM||0)+(dx<0?1:-1)));if(nm!==ui.agM){ui.agM=nm;render()}},{passive:true});
 function calGrid(){var C=S.calendar,items=(C&&C.items)||[],MO=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'],n=new Date(),by={};
   items.forEach(function(x){(by[x.date]=by[x.date]||[]).push(x)});
-  var y=n.getFullYear(),m=n.getMonth(),last=items.reduce(function(a,x){var p=x.date.split('-');return Math.max(a,+p[0]*12+ +p[1]-1)},y*12+m),h='';
-  for(var mm=y*12+m;mm<=last&&mm<y*12+m+6;mm++){var Y=Math.floor(mm/12),M=mm%12,first=new Date(Y,M,1).getDay(),nd=new Date(Y,M+1,0).getDate();
-    h+='<section class="sec"><div class="sec-h"><h2>'+MO[M]+' '+Y+'</h2><span class="tape"></span></div><div class="calg"><span class="wd">D</span><span class="wd">S</span><span class="wd">T</span><span class="wd">Q</span><span class="wd">Q</span><span class="wd">S</span><span class="wd">S</span>';
+  var y=n.getFullYear(),m=n.getMonth(),cur=y*12+m,mk=function(x){var p=x.date.split('-');return +p[0]*12+ +p[1]-1},last=items.reduce(function(a,x){return Math.max(a,mk(x))},cur),firstM=items.reduce(function(a,x){return Math.min(a,mk(x))},cur),h='';
+  if(ui.agM==null)ui.agM=cur;ui.agM=Math.max(firstM,Math.min(last,ui.agM));CALR=[firstM,last];
+  for(var mm=ui.agM;mm<=ui.agM;mm++){var Y=Math.floor(mm/12),M=mm%12,first=new Date(Y,M,1).getDay(),nd=new Date(Y,M+1,0).getDate();
+    h+='<section class="sec"><div class="calnav"><button type="button" class="btn" data-act="ag-prev" aria-label="Mês anterior"'+(mm<=firstM?' disabled':'')+'>‹</button><h2>'+MO[M]+' '+Y+'</h2><button type="button" class="btn" data-act="ag-next" aria-label="Próximo mês"'+(mm>=last?' disabled':'')+'>›</button></div><div class="calg" data-calswipe><span class="wd">D</span><span class="wd">S</span><span class="wd">T</span><span class="wd">Q</span><span class="wd">Q</span><span class="wd">S</span><span class="wd">S</span>';
     for(var b=0;b<first;b++)h+='<span class="cc empty"></span>';
     for(var dd=1;dd<=nd;dd++){var key=Y+'-'+('0'+(M+1)).slice(-2)+'-'+('0'+dd).slice(-2),it=by[key]||[],rd=S.days.filter(function(z){return +z.dd===dd&&+z.mm===M+1&&isShowDay(z)})[0],mine=rd&&rd.steps.some(function(s){return applies(s.who,ui.me)}),today=Y===n.getFullYear()&&M===n.getMonth()&&dd===n.getDate(),past=new Date(Y,M,dd)<new Date(n.getFullYear(),n.getMonth(),n.getDate());
       var kind=it.length?(it[0].kind||'show'):(rd?'show':''),lbl=it.length?it[0].title:(rd?rd.city:'');lbl=String(lbl||'').replace(/^(show|pocket|tv)\s*[-:·]\s*/i,'').split(/[\/,·(]/)[0].trim();
@@ -1785,6 +1789,8 @@ app.addEventListener('click',function(e){
   if(t.dataset.check){var c=LS.get('checks:'+ui.me)||{};c[t.dataset.check]=!c[t.dataset.check];LS.set('checks:'+ui.me,c);render();return}
   var a=t.dataset.act;
   if(a==='show-past'){ui.showPast=true;render();return}
+  if(a==='ag-prev'||a==='ag-next'){ui.agM=Math.max(CALR[0],Math.min(CALR[1],(ui.agM||0)+(a==='ag-next'?1:-1)));render();return}
+  if(a==='ag-cal'||a==='ag-list'){ui.agView=a==='ag-cal'?'cal':'list';render();return}
   if(a==='close-sheet'){if(e.target===t||t.tagName==='BUTTON'){ui.sheet=null;render()}return}
   if(a==='end-preview'){ui.me=ui.realMe;ui.realMe=null;ui.mode='admin';render();window.scrollTo(0,0);return}
   if(a==='logout'){if(window.STRADA_AUTH){window.STRADA_AUTH.signOut();return}ui.chatOpen=false;ui.chatDraft='';ui.loginCat=null;ui.realMe=null;ui.mode='team';LS.set('mode','team');ui.me=null;ui.loginPick=null;LS.set('me',null);render();return}
@@ -1797,7 +1803,6 @@ app.addEventListener('click',function(e){
   if(a==='edit-bag'){ui.sheet={kind:'bag',id:t.dataset.id};render();return}
   if(!isAdmin()&&!ACT_KIND[a]&&['delete-item','discard','publish','edit-hotel'].indexOf(a)<0)return;
   if(a==='go-admin'){ui.mode='admin';LS.set('mode','admin');render();window.scrollTo(0,0);return}
-  if(a==='ag-cal'||a==='ag-list'){ui.agView=a==='ag-cal'?'cal':'list';render();return}
   if(a==='preview'){var v=document.getElementById('f-viewas').value;ui.realMe=ui.me;ui.me=v;ui.mode='team';ui.tab='roteiro';ui.artTab='dia';render();window.scrollTo(0,0);return}
   var SH={'add-day':['day'],'edit-day':['day',1],'add-event':['event'],'edit-event':['event',1],'add-flight':['flight'],'edit-flight':['flight',1],'edit-bus':['bus',1],'add-bus':['bus'],'edit-gyn':['gyn'],'edit-clt':['clt'],'add-veh':['veh'],'edit-veh':['veh',1],'add-person':['person'],'edit-person':['person',1],'add-check':['check'],'edit-check':['check',1]};
   if(SH[a]){var k=SH[a];ui.sheet={kind:k[0]};if(k[1])ui.sheet.id=(k[0]==='day'?ui.day:t.dataset.id);render();return}
