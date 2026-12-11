@@ -556,21 +556,28 @@ var CITYLL={'goiania':[-16.686,-49.264],'chapeco':[-27.1,-52.615],'caldas novas'
 function nrm(t){return (t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')}
 function cityLL(t){t=nrm(t);var best=null;Object.keys(CITYLL).forEach(function(k){if(t.indexOf(k)>=0&&(!best||k.length>best.length))best=k});return best?{k:best,ll:CITYLL[best]}:null}
 var mapN=0;
+var ROADQ={},roadT=null;
+function roadGet(A,B){var k='rt:'+A.k+'|'+B.k,c=LS.get(k);if(c&&c.p&&c.p.length>1)return c.p;if(c&&c.fail&&Date.now()-c.fail<36e5)return null;
+  if(!ROADQ[k]&&window.fetch){ROADQ[k]=1;fetch('https://router.project-osrm.org/route/v1/driving/'+A.ll[1]+','+A.ll[0]+';'+B.ll[1]+','+B.ll[0]+'?overview=full&geometries=geojson').then(function(r){return r.json()}).then(function(j){var g=j&&j.routes&&j.routes[0]&&j.routes[0].geometry&&j.routes[0].geometry.coordinates;if(!g||g.length<2)throw 0;
+    var st=Math.max(1,Math.ceil(g.length/160)),pts=g.filter(function(q,i){return i%st===0||i===g.length-1}).map(function(q){return [+q[0].toFixed(4),+q[1].toFixed(4)]});LS.set(k,{p:pts,at:Date.now()});clearTimeout(roadT);roadT=setTimeout(function(){var ae=document.activeElement;if(!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))render()},300)})
+    .catch(function(){LS.set(k,{fail:Date.now()})})}
+  return null}
 function routeMap(from,to){
   var A=cityLL(from),B=cityLL(to);if(!A||!B||A.k===B.k)return '';
   var K=Math.cos(15*Math.PI/180),P=function(ll){return [ll[1]*K*10,-ll[0]*10]};
-  var a=P(A.ll),b=P(B.ll),dx=b[0]-a[0],dy=b[1]-a[1],dist=Math.sqrt(dx*dx+dy*dy);
-  var pad=Math.max(dist*.35,22),x0=Math.min(a[0],b[0])-pad,x1=Math.max(a[0],b[0])+pad,y0=Math.min(a[1],b[1])-pad,y1=Math.max(a[1],b[1])+pad;
+  var a=P(A.ll),b=P(B.ll),dx=b[0]-a[0],dy=b[1]-a[1],dist=Math.sqrt(dx*dx+dy*dy),road=roadGet(A,B),rp=road?road.map(function(q){return P([q[1],q[0]])}):null;
+  var xs=[a[0],b[0]].concat(rp?rp.map(function(q){return q[0]}):[]),ys=[a[1],b[1]].concat(rp?rp.map(function(q){return q[1]}):[]);
+  var pad=Math.max(dist*.35,22),x0=Math.min.apply(null,xs)-pad,x1=Math.max.apply(null,xs)+pad,y0=Math.min.apply(null,ys)-pad,y1=Math.max.apply(null,ys)+pad;
   var W=x1-x0,H=y1-y0;if(W/H<1.6){var nw=H*1.6;x0-=(nw-W)/2;W=nw}else{var nh=W/1.6;y0-=(nh-H)/2;H=nh}
   var cx=(a[0]+b[0])/2-dy*.18,cy=(a[1]+b[1])/2+dx*.18,fs=W/20,id='rm'+(++mapN),r=fs*1.25;
-  var d='M'+a[0].toFixed(1)+' '+a[1].toFixed(1)+'Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+b[0].toFixed(1)+' '+b[1].toFixed(1);
-  var t=.55,mx=(1-t)*(1-t)*a[0]+2*(1-t)*t*cx+t*t*b[0],my=(1-t)*(1-t)*a[1]+2*(1-t)*t*cy+t*t*b[1];
+  var d=rp?'M'+rp.map(function(q){return q[0].toFixed(1)+' '+q[1].toFixed(1)}).join('L'):'M'+a[0].toFixed(1)+' '+a[1].toFixed(1)+'Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+b[0].toFixed(1)+' '+b[1].toFixed(1);
+  var t=.55,mx=rp?rp[Math.floor(rp.length*t)][0]:(1-t)*(1-t)*a[0]+2*(1-t)*t*cx+t*t*b[0],my=rp?rp[Math.floor(rp.length*t)][1]:(1-t)*(1-t)*a[1]+2*(1-t)*t*cy+t*t*b[1];
   var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   var vert=Math.abs(dx)<Math.abs(dy),side=cx>(a[0]+b[0])/2?'end':'start';
   var lbl=function(p,txt,anc){var ly=p[1]+fs*.35,lx;if(vert){anc=side;lx=p[0]+(anc==='end'?-fs*.7:fs*.7)}else{anc=p[0]<x0+W/2?'start':'end';lx=p[0]+(anc==='end'?fs*.4:-fs*.4);ly=p[1]-fs*.8}return '<text x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" text-anchor="'+anc+'" font-size="'+fs.toFixed(1)+'" font-weight="800" fill="var(--ink)" stroke="var(--case)" stroke-width="'+(fs*.25).toFixed(1)+'" paint-order="stroke">'+esc(txt)+'</text>'};
   var nameOf=function(t){return t.split(',')[0].replace(/^(Aeroporto de |Posto [^,]*)/,'').trim()||t};
   var u=fs/10,bus='<g><g transform="scale('+u.toFixed(3)+') translate(-20 -10)"><image href="/img/onibus-lateral-128.png" x="0" y="0" width="40" height="20"/></g>'+(still?'':'<animateMotion dur="6s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear"><mpath href="#'+id+'"/></animateMotion>')+'</g>';
-  var h='<svg class="rmap" viewBox="'+x0.toFixed(1)+' '+y0.toFixed(1)+' '+W.toFixed(1)+' '+H.toFixed(1)+'" role="img" aria-label="Mapa ilustrativo: '+esc(nameOf(from))+' até '+esc(nameOf(to))+'">';
+  var h='<svg class="rmap" viewBox="'+x0.toFixed(1)+' '+y0.toFixed(1)+' '+W.toFixed(1)+' '+H.toFixed(1)+'" role="img" aria-label="'+(rp?'Rota pela estrada':'Mapa ilustrativo')+': '+esc(nameOf(from))+' até '+esc(nameOf(to))+'">';
   h+='<path d="'+BRMAP.sa+'" fill="var(--case-2)" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/><path d="'+BRMAP.br+'" fill="color-mix(in srgb,var(--tape) 22%,var(--case-2))" stroke="var(--ink-3)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>';
   h+='<path id="'+id+'" d="'+d+'" fill="none" stroke="var(--tape)" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
   h+='<circle cx="'+a[0].toFixed(1)+'" cy="'+a[1].toFixed(1)+'" r="'+(fs*.38).toFixed(1)+'" fill="var(--t-tec)" stroke="var(--case)" stroke-width="2" vector-effect="non-scaling-stroke"/><circle cx="'+b[0].toFixed(1)+'" cy="'+b[1].toFixed(1)+'" r="'+(fs*.38).toFixed(1)+'" fill="var(--alert)" stroke="var(--case)" stroke-width="2" vector-effect="non-scaling-stroke"/>';
