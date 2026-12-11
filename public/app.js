@@ -140,8 +140,10 @@ function render0(){
   if(sc){rs.setProperty('--tape','var('+sc+')');rs.setProperty('--tape-ink','#1a0507')}else{rs.removeProperty('--tape');rs.removeProperty('--tape-ink')}
   if(ui.mode==='admin'&&isEditor()){renderAdmin();return}
   if(isArtist()){renderArt();return}
-  if(ui.tab==='artistas'){ui.tab='roteiro';ui.rotArt=canArtists()}
-  if(ui.tab==='producao'||ui.tab==='camarim') ui.tab='painel';
+  if(ui.tab==='artistas'&&!canArtists()) ui.tab='roteiro';
+  if(ui.tab==='camarim') ui.tab='producao';
+  if(ui.tab==='painel'&&person(ui.me).team==='prod') ui.tab='producao';
+  if(ui.tab==='agenda'&&person(ui.me).team!=='om'){ui.tab='roteiro';ui.rotAg=true}
   var h=(ui.realMe?'<div class="preview-bar"><span>Visualizando como '+esc(person(ui.me).name)+'</span><button class="btn" data-act="end-preview">Voltar ao portal</button></div>':'')+'<div class="wrap">'+topBar();
   var tm1=person(ui.me).team;
   if(ui.tab==='producao'&&tm1!=='prod') ui.tab='inicio';
@@ -149,14 +151,16 @@ function render0(){
   if(ui.tab==='estrada'&&tm1!=='bus') ui.tab='inicio';
   if(tm1==='om'&&['resumo','agenda'].indexOf(ui.tab)<0) ui.tab='resumo';
   if(tm1==='trip'&&['academia','avisos'].indexOf(ui.tab)>=0) ui.tab='voo';
-  if(ui.tab==='voo') h+=jetView();
+  if(ui.tab==='producao') h+=painelView(true);
+  else if(ui.tab==='voo') h+=jetView();
   else if(ui.tab==='estrada') h+=estradaView();
   else if(ui.tab==='resumo'&&tm1==='om') h+=omView();
   else if(ui.tab==='academia'&&tm1!=='trip'&&tm1!=='om') h+=gymView();
   else if(ui.tab==='inicio') h+=inicioView();
-  else if(ui.tab==='roteiro') h+=(canArtists()&&ui.rotArt)?artistasView('mid'):roteiroView();
+  else if(ui.tab==='roteiro') h+=ui.rotAg?agendaView():roteiroView();
   else if(ui.tab==='painel') h+=painelView();
   else if(ui.tab==='agenda') h+=agendaView();
+  else if(ui.tab==='artistas'&&canArtists()) h+='<section class="hello"><div class="eyebrow">Logística dos artistas</div><h1 class="disp">Artístico</h1></section>'+artistasView('mid');
   else h+=avisosView();
   h+=srcFoot()+'</div>'+tabsView();
   if(ui.sheet) h+=sheetView();
@@ -208,8 +212,8 @@ function topBar(){
   var p=person(ui.me);
   var h='<header class="top"><div class="top-row"><div class="brand"><img class="om-logo" src="'+LOGO.om+'" alt="Original Music"></div>';
   h+='<span style="flex:1"></span><button type="button" class="me-chip" style="margin-left:0" data-act="logout" aria-label="Trocar usuário">'+av(p)+esc(p.name.split(' ')[0])+(p.admin?' <span class="adm-tag">PROD</span>':'')+'</button>'+((p.admin||hidAdm(p))&&!ui.realMe?'<button type="button" class="admin-link" data-act="go-admin"><span class="sm-hide">Portal </span>ADM</button>':'')+'</div>';
-  if(ui.tab==='roteiro'&&canArtists()) h+='<div class="seg rotsw" role="group" aria-label="Logística"><button type="button" data-act="rot-eq" aria-pressed="'+(!ui.rotArt)+'">Equipe</button><button type="button" data-act="rot-art" aria-pressed="'+(!!ui.rotArt)+'">Artístico</button></div>';
-  if(ui.tab==='roteiro'&&!(canArtists()&&ui.rotArt)) h+=teamStrip();
+  if(ui.tab==='roteiro') h+='<div class="seg rotsw" role="group" aria-label="Roteiro ou agenda"><button type="button" data-act="rot-dia" aria-pressed="'+(!ui.rotAg)+'">Roteiro do dia</button><button type="button" data-act="rot-ag" aria-pressed="'+(!!ui.rotAg)+'">Agenda</button></div>';
+  if(ui.tab==='roteiro'&&!ui.rotAg) h+=teamStrip();
   return h+'<div class="secband" title="'+esc(team(p).name)+'"></div></header>';
 }
 function teamStrip(){
@@ -266,7 +270,7 @@ function busAtt(b,stepNote){
   if(b.dist||b.dur) h+='<dl class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>Distância</dt><dd>'+val(b.dist)+'</dd></div><div><dt>Tempo de estrada</dt><dd>'+val(b.dur)+'</dd></div></dl>';
   if(b.note&&!(stepNote&&quSim(stepNote,b.note)>=0.3)) h+='<div class="card-n">'+esc(b.note)+'</div>';
   return h+navBtns(b.from,b.to,b.link)+'</div>'}
-function gymBtn(){var p=person(ui.me);if(!p||p.team==='trip'||p.team==='om'||acc()==='art')return '';return '<button type="button" class="link gymlink" '+(isArtist()?'data-art':'data-tab')+'="academia">Academias perto do hotel ›</button>'}
+function gymBtn(){var p=person(ui.me);if(!p||p.team==='trip'||p.team==='om'||acc()==='art'||hasGymTab())return '';return '<button type="button" class="link gymlink" '+(isArtist()?'data-art':'data-tab')+'="academia">Academias perto do hotel ›</button>'}
 function hotelAtt(d){var o=d.hotel,p=person(ui.me),rm=p?myRoomTeam(d,p):null;
   var h='<div class="tl-att"><div class="att-h">'+icon('hotel')+'<b>'+esc(o.name)+'</b>'+(o.updated?' <span class="upd">Atualizado</span>':'')+'</div>';
   if(rm) h+='<div class="att-room">Seu quarto: <b>'+(rm.num?esc(rm.num):'nº a definir')+'</b>'+(rm.mates&&rm.mates.length?' · com '+esc(rm.mates.join(', ')):'')+'</div>';
@@ -413,16 +417,16 @@ function prodPend(){var pd=pendencias(),by={},ord=[];pd.forEach(function(x){if(!
   if(!ord.length) return h+'<div class="card-n">Nada pendente nos próximos dias.</div></section>';
   ord.forEach(function(id){var d=day(id);h+='<div class="eyebrow" style="margin:12px 0 6px">'+d.dd+'/'+d.mm+' · '+esc(shortCity(d))+'</div>'+by[id].map(function(x){return '<div class="ncard rem hot"><div class="nb">'+x[2]+'</div></div>'}).join('')});
   return h+'</section>'}
-function painelView(){
+function painelView(asProd){
   var p=person(ui.me), me=ui.me;
-  var h='<section class="hello"><div class="eyebrow">Meu painel</div><h1 class="disp">'+esc(p.name)+'</h1><div class="teamtag"><i style="background:'+tcolor(p)+'"></i>'+esc(team(p).name)+(p.role?' · '+esc(p.role):'')+'</div>'+(p.fullName&&p.fullName!==p.name?'<div class="card-n">'+esc(p.fullName)+'</div>':'')+'</section>';
+  var h='<section class="hello"><div class="eyebrow">'+(asProd?'Produção':'Meu painel')+'</div><h1 class="disp">'+esc(p.name)+'</h1><div class="teamtag"><i style="background:'+tcolor(p)+'"></i>'+esc(team(p).name)+(p.role?' · '+esc(p.role):'')+'</div>'+(p.fullName&&p.fullName!==p.name?'<div class="card-n">'+esc(p.fullName)+'</div>':'')+'</section>';
   var personalNotes=S.notices.filter(function(n){return n.text.indexOf(p.name.split(' ')[0])>=0});
   var du=(p.duties&&p.duties.length?p.duties:dutiesFor(p));
   h+='<section class="sec"><div class="sec-h"><h2>Sua função</h2><span class="tape"></span></div><div class="vt"><div class="lb">'+icon('palco')+esc(p.role||team(p).name)+'</div><ul class="cklist">'+du.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div></section>';
   var rem=remindersFor(p,personalNotes);
   h+='<section class="sec"><div class="sec-h"><h2>Lembretes para você</h2><span class="tape"></span></div>'+(rem.length?rem.map(function(r){return '<div class="ncard rem'+(r[0]?' hot':'')+'"><div class="nb">'+(r[0]?'<b>'+esc(r[0])+'</b> ':'')+esc(r[1])+'</div></div>'}).join(''):'<div class="card-n">Nenhum lembrete agora.</div>')+'</section>';
   if(isCamarim()) h+=camarimView(true);
-  if(p.team==='prod'&&!isCamarim()&&isEditor()) h+=prodPend();
+  if(p.team==='prod') h+=prodPend();
   if(p.team==='tec')h+=liveBlock(['ponto'],'Ao vivo · ponto');
   if(p.team==='tec'&&S.cltNotice) h+='<div class="flag info" style="margin-top:12px">'+IC_INFO+'<span><b>Equipe técnica (CLT):</b> '+esc(S.cltNotice)+'</span></div>';
   h+='<div class="btnrow"><button type="button" class="btn" data-tab="roteiro">Ver meus dias no roteiro</button></div>';
@@ -844,14 +848,19 @@ function artContatos(full){
   return h;
 }
 function srcFoot(){return '<div class="src"><img src="'+LOGO.hg+'" alt="Hugo &amp; Guilherme"><span>'+(S.updatedAt?'Atualizado '+esc(fmtAt(S.updatedAt))+' · ':'')+'n/i = ainda não informado</span></div>'}
+/* barra de baixo: no máximo 5 abas. A Agenda fica dentro do Roteiro; na produção, a aba Produção (com Camarim, função e lembretes) substitui o Painel; Artístico é aba própria; Academia só entra se couber (senão abre pelo hotel) */
+function teamTabs(){var p=person(ui.me),tm=p.team;
+  if(tm==='om') return [['resumo','Resumo'],['agenda','Agenda']];
+  var t=[[tm==='trip'?'voo':tm==='bus'?'estrada':'inicio',tm==='trip'?'Voo':tm==='bus'?'Estrada':'Início'],['roteiro','Roteiro'],tm==='prod'?['producao','Produção']:['painel','Painel']];
+  if(canArtists()) t.push(['artistas','Artístico']);
+  if(tm!=='trip'&&!isCamarim()) t.push(['academia','Academia']);
+  if(tm!=='trip') t.push(['avisos','Avisos']);
+  if(t.length>5) t=t.filter(function(x){return x[0]!=='academia'});
+  return t}
+function hasGymTab(){return !isArtist()&&teamTabs().some(function(x){return x[0]==='academia'})}
 function tabsView(){
   var urg=S.notices.filter(function(n){return n.updated||n.level==='urg'}).length;
-  /* no máximo 5 abas: Academia abre pelo hotel, Artístico é uma chave no Roteiro, Produção e Camarim ficam no Painel */
-  var tm0=person(ui.me).team;
-  var t=[['inicio','Início'],['roteiro','Roteiro'],['painel','Painel'],['agenda','Agenda'],['avisos','Avisos']];
-  if(tm0==='trip'){t[0]=['voo','Voo'];t=t.filter(function(x){return x[0]!=='avisos'})}
-  if(tm0==='bus') t[0]=['estrada','Estrada'];
-  if(tm0==='om') t=[['resumo','Resumo'],['agenda','Agenda']];
+  var t=teamTabs();
   return '<nav class="tabs" aria-label="Seções"><div class="tabs-in'+(t.length>6?' many':'')+'">'+t.map(function(x){return '<button type="button" data-tab="'+x[0]+'"'+(ui.tab===x[0]?' aria-current="page"':'')+'>'+IC_TAB[x[0]]+x[1]+(x[0]==='avisos'&&urg?'<span class="badge">'+urg+'</span>':'')+'</button>'}).join('')+'</div></nav>';
 }
 function adminBar(){return '<div class="adminbar"><div class="adminbar-in"><span>Alterações não publicadas</span><button class="btn ghost" data-act="discard">Descartar</button><button class="btn" data-act="publish">Publicar</button></div></div>'}
@@ -1233,7 +1242,7 @@ app.addEventListener('click',function(e){
   if(t.dataset.agprev){ui.agPrev=t.dataset.agprev;render();return}
   var a=t.dataset.ag;
   if(a==='close'){if(e.target!==t&&t.classList.contains('scrim'))return;ui.agPrev=null;render();return}
-  if(a==='go'){ui.agPrev=null;ui.day=t.dataset.id;ui.tab='roteiro';ui.rotArt=false;LS.set('tab','roteiro');render();window.scrollTo(0,0)}
+  if(a==='go'){ui.agPrev=null;ui.day=t.dataset.id;ui.tab='roteiro';ui.rotAg=false;LS.set('tab','roteiro');render();window.scrollTo(0,0)}
 });
 function liveAfter(){
   if(!ui.me)return;
@@ -1690,7 +1699,7 @@ function gymCard(x){var place=x.h?(x.h.address||(x.h.name+', '+x.city)):x.city,q
   return h+'</div>';
 }
 function gymView(){var G=gymStays();
-  var h='<button type="button" class="catback" '+(isArtist()?'data-art="dia"':'data-tab="roteiro"')+'>‹ Voltar</button><section class="hello"><div class="eyebrow">Treino na estrada</div><h1 class="disp">Academia</h1><p class="card-n" style="margin-top:6px">Academias em volta de cada hotel. “Abertas agora” filtra no Maps as que estão funcionando.</p></section><section class="sec">';
+  var h=(isArtist()||!hasGymTab()?'<button type="button" class="catback" '+(isArtist()?'data-art="dia"':'data-tab="roteiro"')+'>‹ Voltar</button>':'')+'<section class="hello"><div class="eyebrow">Treino na estrada</div><h1 class="disp">Academia</h1><p class="card-n" style="margin-top:6px">Academias em volta de cada hotel. “Abertas agora” filtra no Maps as que estão funcionando.</p></section><section class="sec">';
   h+=liveBlock(['academia'],'Ao vivo · academia');
   if(!G.up.length) h+='<div class="card" style="margin-top:12px"><div class="card-n">Nenhum hotel futuro no roteiro ainda.</div></div>';
   G.up.forEach(function(x){h+=gymCard(x)});
@@ -1816,12 +1825,12 @@ app.addEventListener('click',function(e){
   if(t.dataset.adm){ui.admTab=t.dataset.adm;render();window.scrollTo(0,0);return}
   if(t.dataset.admday){if(t.dataset.admday==='@pessoas')ui.admTab='pessoas';else{ui.day=t.dataset.admday;ui.admTab='dias'}render();window.scrollTo(0,0);return}
   if(t.dataset.pick){ui.loginPick=t.dataset.pick;ui.loginErr='';render();return}
-  if(t.dataset.tab){ui.tab=t.dataset.tab;LS.set('tab',ui.tab);render();window.scrollTo(0,0);return}
+  if(t.dataset.tab){if(t.dataset.tab==='roteiro'&&!t.closest('nav.tabs'))ui.rotAg=false;ui.tab=t.dataset.tab;LS.set('tab',ui.tab);render();window.scrollTo(0,0);return}
   if(t.dataset.day){ui.day=t.dataset.day;render();return}
   if(t.dataset.aday){ui.aday=t.dataset.aday;render();return}
   if(t.dataset.art){ui.artTab=t.dataset.art;render();window.scrollTo(0,0);return}
   if(t.dataset.goaday){ui.aday=t.dataset.goaday;ui.artTab='dia';render();window.scrollTo(0,0);return}
-  if(t.dataset.goday){ui.day=t.dataset.goday;ui.tab='roteiro';ui.rotArt=false;LS.set('tab','roteiro');render();window.scrollTo(0,0);return}
+  if(t.dataset.goday){ui.day=t.dataset.goday;ui.tab='roteiro';ui.rotAg=false;LS.set('tab','roteiro');render();window.scrollTo(0,0);return}
   if(t.dataset.check){var c=LS.get('checks:'+ui.me)||{};c[t.dataset.check]=!c[t.dataset.check];LS.set('checks:'+ui.me,c);render();return}
   var a=t.dataset.act;
   if(a==='show-past'){ui.showPast=true;render();return}
@@ -1830,7 +1839,7 @@ app.addEventListener('click',function(e){
   if(a==='close-sheet'){if(e.target===t||t.tagName==='BUTTON'){ui.sheet=null;render()}return}
   if(a==='end-preview'){ui.me=ui.realMe;ui.realMe=null;ui.mode='admin';render();window.scrollTo(0,0);return}
   if(a==='logout'){if(window.STRADA_AUTH){window.STRADA_AUTH.signOut();return}ui.chatOpen=false;ui.chatDraft='';ui.loginCat=null;ui.realMe=null;ui.mode='team';LS.set('mode','team');ui.me=null;ui.loginPick=null;LS.set('me',null);render();return}
-  if(a==='rot-eq'||a==='rot-art'){ui.rotArt=a==='rot-art';render();window.scrollTo(0,0);return}
+  if(a==='rot-dia'||a==='rot-ag'){ui.rotAg=a==='rot-ag';render();window.scrollTo(0,0);return}
   if(a==='mine-on'||a==='mine-off'){ui.onlyMine=a==='mine-on';LS.set('onlyMine',ui.onlyMine);render();return}
   if(a==='go-edit'&&isEditor()){ui.mode='admin';ui.admTab=isAdmin()?ui.admTab:'dias';LS.set('mode','admin');render();window.scrollTo(0,0);return}
   if(a==='leave-edit'){ui.mode='team';LS.set('mode','team');render();window.scrollTo(0,0);return}
