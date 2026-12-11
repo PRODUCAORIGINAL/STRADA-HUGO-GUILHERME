@@ -1,7 +1,7 @@
 
 (function(){
 "use strict";
-try{var CSSV='23';if(getComputedStyle(document.documentElement).getPropertyValue('--cssv').trim()!==CSSV&&sessionStorage.getItem('strada:cssr')!==CSSV){sessionStorage.setItem('strada:cssr',CSSV);location.reload();return}}catch(e){}
+try{var CSSV='25';if(getComputedStyle(document.documentElement).getPropertyValue('--cssv').trim()!==CSSV&&sessionStorage.getItem('strada:cssr')!==CSSV){sessionStorage.setItem('strada:cssr',CSSV);location.reload();return}}catch(e){}
 var S = JSON.parse(document.getElementById('state').textContent);
 var LS = {get:function(k){try{return JSON.parse(localStorage.getItem('strada:'+k))}catch(e){return null}},set:function(k,v){try{localStorage.setItem('strada:'+k,JSON.stringify(v))}catch(e){}}};
 var ui = {mode: LS.get('mode')||'team', admTab:'geral', realMe:null, me: LS.get('me'), tab: LS.get('tab')||'inicio', day: null, onlyMine: LS.get('onlyMine')!==false, dirty:false, sheet:null, loginPick:null, loginErr:'', toast:''};
@@ -259,39 +259,112 @@ function noteCtxRoteiro(){return (!isAdmin()&&(acc()==='art'||acc()==='artfull')
 var IC_PIN='<svg class="vpin" width="18" height="18" style="width:18px;height:18px;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 function venueHtml(e){var v=String(e&&e.venue||'').trim();if(!v)return '<div class="venue"><span class="vn">Local '+ni()+'</span></div>';var i=v.indexOf(' · '),nm=i>0?v.slice(0,i):v,ad=i>0?v.slice(i+3):'';if(!ad&&nm.length>40){var j=nm.indexOf(',');if(j>0&&j<40){ad=nm.slice(j+1).trim();nm=nm.slice(0,j)}}
   return '<div class="venue">'+IC_PIN+'<div style="min-width:0"><div class="vn">'+esc(nm)+'</div>'+(ad?'<div class="va">'+esc(ad)+'</div>':'')+'<a class="nmap" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v)+'" target="_blank" rel="noopener">Abrir no mapa ↗</a></div></div>'}
+function thm(t){var m=/(\d{1,2})h(\d{2})?/.exec(String(t||''));return m?('0'+m[1]).slice(-2)+'h'+(m[2]||'00'):''}
+function busAtt(b,stepNote){
+  var h='<div class="tl-att">'+routeMap(b.from,b.to)+'<div class="rline"><span class="d"></span><span class="nm">'+esc(b.from)+'</span><span class="tm">'+val(b.dep)+'</span>';
+  (b.stops||[]).forEach(function(st){h+='<span class="bar"></span><span></span><span></span><span class="d stop"></span><span class="nm stop">'+esc(st)+'</span><span></span>'});
+  h+='<span class="bar"></span><span></span><span></span><span class="d" style="border-color:var(--tape)"></span><span class="nm">'+esc(b.to)+'</span><span class="tm">'+(b.eta?esc(b.eta):ni('previsão n/i'))+'</span></div>';
+  if(b.dist||b.dur) h+='<dl class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>Distância</dt><dd>'+val(b.dist)+'</dd></div><div><dt>Tempo de estrada</dt><dd>'+val(b.dur)+'</dd></div></dl>';
+  if(b.note&&!(stepNote&&quSim(stepNote,b.note)>=0.3)) h+='<div class="card-n">'+esc(b.note)+'</div>';
+  return h+navBtns(b.from,b.to,b.link)+'</div>'}
+function hotelAtt(d){var o=d.hotel,p=person(ui.me),rm=p?myRoomTeam(d,p):null;
+  var h='<div class="tl-att"><div class="att-h">'+icon('hotel')+'<b>'+esc(o.name)+'</b>'+(o.updated?' <span class="upd">Atualizado</span>':'')+'</div>';
+  if(rm) h+='<div class="att-room">Seu quarto: <b>'+(rm.num?esc(rm.num):'nº a definir')+'</b>'+(rm.mates&&rm.mates.length?' · com '+esc(rm.mates.join(', ')):'')+'</div>';
+  var kv=[['Check-in',o.checkin],['Check-out',o.checkout],['Responsável',o.contact]].filter(function(x){return x[1]});
+  if(kv.length) h+='<dl class="kv">'+kv.map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd></div>'}).join('')+'</dl>';
+  if(o.distance) h+='<div class="card-n">'+esc(o.distance)+'</div>';
+  if(o.address||o.maps) h+=(o.address?'<div class="card-n">'+esc(o.address)+'</div>':'')+'<a class="link" target="_blank" rel="noopener" href="'+esc(o.maps&&/^https:/.test(o.maps)?o.maps:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.name+' '+(o.address||d.city)))+'">Abrir no Maps ↗</a>';
+  if(o.phone) h+='<div class="card-n">Telefone: <a class="mono" style="color:inherit" href="tel:'+esc(String(o.phone).replace(/\D/g,''))+'">'+esc(o.phone)+'</a></div>';
+  if(o.group) h+='<div class="card-n">'+esc(o.group)+'</div>';
+  (o.notes||[]).forEach(function(n){h+='<div class="card-n">'+esc(n)+'</div>'});
+  if(d.rooming&&d.rooming.length) h+='<details class="more"><summary>Rooming da equipe ('+d.rooming.length+')</summary>'+d.rooming.map(function(r){return '<div class="room">'+esc(r)+'</div>'}).join('')+'</details>';
+  return h+'</div>'}
+function eventAtt(e,stepTime,steps){var pass=e.soundcheck&&!(steps||[]).some(function(s){return /passagem/i.test(s.title)&&thm(s.time)&&thm(s.time)===thm(e.soundcheck)});var kv=[['Passagem',pass?e.soundcheck:''],['Show',thm(e.showtime)&&thm(e.showtime)!==thm(stepTime)?e.showtime:''],['Duração',e.duration]].filter(function(x){return x[1]});
+  return '<div class="tl-att">'+venueHtml(e)+(kv.length?'<dl class="kv kv3">'+kv.map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd></div>'}).join('')+'</dl>':'')+'</div>'}
+function eventCard(e){return '<div class="event"><div class="event-h"><span class="etype '+(e.type==='show'?'show':e.type==='tv'?'tv':'')+'">'+({show:'Show',tv:'TV',pocket:'Pocket',part:'Participação'}[e.type]||esc(e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div>'+venueHtml(e)+'<dl class="kv kv3"><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div></dl></div>'}
 function roteiroView(){
-  var d=day(ui.day), me=ui.me;
-  var h='<section class="dayhero"><div class="eyebrow">'+d.dd+'/'+d.mm+' · Roteiro do dia</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1>';
+  var d=day(ui.day), me=ui.me, steps=d.steps.slice(), att={}, done={}, used={};
+  var add=function(i,k,html){if(i<0)return false;(att[i]=att[i]||[]).push({k:k,h:html});done[k]=i;return true};
+  var D=function(k){return Object.prototype.hasOwnProperty.call(done,k)};
+  var find=function(fn){for(var i=0;i<steps.length;i++)if(fn(steps[i],i))return i;return -1};
+  var tnorm=function(t){return nrm(t).replace(/[^a-z0-9 ]/g,' ')};
+  var STOPW={hotel:1,pousada:1,resort:1,flat:1,plaza:1,palace:1,grand:1,park:1,show:1,festa:1,recinto:1,parque:1,evento:1,centro:1};
+  var words=function(t){return tnorm(t).split(/\s+/).filter(function(x){return x.length>3&&!STOPW[x]})};
+  var has=function(s,ws){var t=tnorm(s.title);return ws.some(function(w){return t.indexOf(w)>=0})};
+  var TRANSP=/van|onibus|voo|jato|aeroporto|carro/;
+  /* show e eventos: na etapa do palco */
+  d.events.forEach(function(e,k){var ws=words(e.name);
+    var i=find(function(s,ix){return !used[ix]&&s.modal==='palco'&&(e.type==='show'?/show/i.test(s.title):has(s,ws))});
+    if(i<0)i=find(function(s,ix){return !used[ix]&&s.modal==='palco'&&has(s,ws)});
+    if(i<0&&e.type==='show')i=find(function(s,ix){return !used[ix]&&s.modal==='palco'&&!/passagem/i.test(s.title)});
+    if(i<0)i=find(function(s,ix){return !used[ix]&&!TRANSP.test(s.modal||'')&&has(s,ws)});
+    if(add(i,'e'+k,eventAtt(e,i>=0?steps[i].time:'',steps)))used[i]=1});
+  /* ônibus do dia: na etapa de saída */
+  (d.buses||[]).forEach(function(b,k){var t=thm(b.dep),i=t?find(function(s){return s.modal==='onibus'&&thm(s.time)===t}):-1;add(i,'b'+k,busAtt(b,i>=0?steps[i].note:''))});
+  if(d.gyn&&d.gyn.to){var g=d.gyn,dd=/(\d{1,2})\/(\d{1,2})/.exec(g.dep||''),same=!dd||(+dd[1]===+d.dd&&+dd[2]===+d.mm),gt=thm(same?g.dep:g.eta);
+    var gi=!gt?-1:same?find(function(s){return s.modal==='onibus'&&thm(s.time)===gt}):find(function(s){return (s.modal==='chegada'||s.modal==='hotel')&&thm(s.time)===gt});
+    if(same)add(gi,'g',busAtt({from:'Goiânia, GO',to:g.to,dep:g.dep,eta:g.eta,dist:g.dist,dur:g.dur,note:g.note,link:g.link,stops:[]},gi>=0?steps[gi].note:''));
+    else add(gi,'g','<div class="tl-att"><div class="card-n">Ônibus H&amp;G vindo de Goiânia: saiu '+esc(g.dep||'')+(g.dist?' · '+esc(g.dist):'')+(g.dur?' · '+esc(g.dur)+' de estrada':'')+'</div></div>')}
+  /* dia de show sem ônibus próprio: uma linha na chegada dizendo de onde o ônibus veio (o cartão completo fica no dia da saída) */
+  var legLine='';
+  if(isShowDay(d)&&!(d.gyn&&d.gyn.to)&&!(d.buses||[]).length){var lg=arrLeg(d);
+    if(lg)legLine=lg.inferred?'Ônibus H&amp;G sai direto do show de '+esc(cityN(lg.from))+'. Horário ainda não informado pela produção.':'Ônibus H&amp;G vindo de '+esc(cityN(lg.from))+(lg.dep?': saiu '+esc(lg.dep):'')+(lg.dist?' · '+esc(lg.dist):'')+(lg.dur?' · '+esc(lg.dur)+' de estrada':'');
+    if(legLine)add(find(function(s){return (s.modal==='chegada'||s.modal==='hotel')&&!/art[ií]stic/i.test(s.title)}),'l','<div class="tl-att"><div class="card-n">'+legLine+'</div></div>')}
+  /* hotel da equipe: na etapa de chegada ao hotel */
+  if(d.hotel&&d.hotel.name){var hws=words(d.hotel.name);
+    var hstep=function(s){return !/art[ií]stic/i.test(s.title)&&(s.modal==='hotel'||s.modal==='chegada'||(/hotel/i.test(s.title)&&!TRANSP.test(s.modal||'')))};
+    var hi=find(function(s){return hstep(s)&&has(s,hws)});
+    if(hi<0)hi=find(function(s){return hstep(s)&&s.modal==='hotel'});
+    if(hi<0)hi=find(function(s){return hstep(s)&&/hotel/i.test(s.title)});
+    add(hi,'h',hotelAtt(d))}
+  /* vans: na etapa da saída; só entra o que o título ainda não diz (passageiros, motorista, placa, telefone) */
+  d.vans.forEach(function(v,k){var t=thm(v.time);if(!t)return;var w=tnorm(v.name.replace(/^van\s*/i,'')).trim().slice(0,5);
+    var i=find(function(s){return s.modal==='van'&&thm(s.time)===t&&(!w||tnorm(s.title).indexOf(w)>=0)});
+    if(i<0)i=find(function(s){return s.modal==='van'&&thm(s.time)===t});
+    if(i<0&&w)i=find(function(s){var tx=(s.title||'')+' '+(s.note||''),ts={},m,re=/(\d{1,2})h(\d{2})?/g;while((m=re.exec(tx)))ts[thm(m[0])]=1;return ts[t]&&/van/.test(tnorm(tx))&&tnorm(tx).indexOf(w)>=0});
+    if(i<0)return;
+    var tm=S.teams[v.team]||S.teams.nd, names=/,/.test(v.people||'')?esc(v.people):'', ex=[v.driver,v.plate].filter(Boolean).map(esc);
+    if(names)ex.unshift(names);
+    if(v.phone)ex.push('<a class="mono" style="color:inherit" href="tel:'+esc(String(v.phone).replace(/\D/g,''))+'">'+esc(v.phone)+'</a>');
+    if(ex.length)add(i,'v'+k,'<div class="att-line"><i style="background:var('+tm.color+')"></i><span><b>'+esc(v.name)+'</b> · '+ex.join(' · ')+'</span></div>');else done['v'+k]=i});
+  /* voos: na etapa do embarque */
+  d.flights.forEach(function(f,k){var t=thm(f.dep),i=t?find(function(s){return /voo|jato|aeroporto/.test(s.modal||'')&&thm(s.time)===t}):-1;if(i<0)return;
+    var s0=steps[i],tx=tnorm((s0.title||'')+' '+(s0.note||'')),bits=[],fl='';
+    if(f.num&&tx.indexOf(tnorm(f.num).trim())<0)bits.push(esc(((f.cia||'')+' '+f.num).trim()));
+    if(f.gate&&tx.indexOf(tnorm(f.gate).trim())<0)bits.push('Portão '+esc(f.gate));
+    if(f.arr&&thm(f.arr)&&!steps.some(function(z){return thm(z.time)===thm(f.arr)}))bits.push('Chegada '+esc(f.arr));
+    (f.flags||[]).forEach(function(x){fl+='<div class="flag">'+IC_ALERT+'<span>'+esc(x)+'</span></div>'});
+    (f.alerts||[]).forEach(function(a){var mi=applies(a.who,me);fl+='<div class="flag">'+IC_ALERT+'<span>'+(mi?'<b>Você:</b> ':'<b>'+esc(names(whoIds(a.who)).join(', '))+':</b> ')+esc(a.text)+'</span></div>'});
+    if(bits.length||fl)add(i,'f'+k,'<div class="tl-att">'+(bits.length?'<div class="card-n">'+bits.join(' · ')+'</div>':'')+fl+'</div>');else done['f'+k]=i});
+  /* filtro "Só o meu": show, hotel e ônibus nunca somem; se a etapa deles estiver escondida, aparecem fora da timeline */
+  var vis={};steps.forEach(function(s,i){if(!ui.onlyMine||applies(s.who,me))vis[i]=1});
+  Object.keys(att).forEach(function(i){if(!vis[i])att[i].forEach(function(x){if(/^[ehbgl]/.test(x.k))delete done[x.k]})});
+
+  var h='<section class="dayhero"><div class="eyebrow">'+esc(dateInfo(d).wd)+', '+d.dd+'/'+d.mm+' · Roteiro do dia</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1>';
   var amIn=d.steps.some(function(s){return applies(s.who,me)});
   if(!amIn) h+='<div class="flag">'+IC_ALERT+'<span>Você não está nesta etapa da turnê. Veja os avisos da produção.</span></div>';
-  if(d.events.length){
-    h+='<div class="events">';
-    d.events.forEach(function(e){
-      h+='<div class="event"><div class="event-h"><span class="etype '+(e.type==='show'?'show':e.type==='tv'?'tv':'')+'">'+({show:'Show',tv:'TV',pocket:'Pocket',part:'Participação'}[e.type]||esc(e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div>';
-      h+=venueHtml(e)+'<dl class="kv kv3"><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div></dl></div>';
-    });
-    h+='</div>';
-  } else h+='<div class="flag info">'+IC_INFO+'<span>Dia de deslocamento. Sem evento no roteiro.</span></div>';
+  var evLeft=d.events.filter(function(e,k){return !D('e'+k)});
+  if(evLeft.length) h+='<div class="events">'+evLeft.map(eventCard).join('')+'</div>';
+  else if(!d.events.length) h+='<div class="flag info">'+IC_INFO+'<span>Dia de deslocamento. Sem show neste dia.</span></div>';
   h+='</section>';
-  if(d.dayNotes&&d.dayNotes.length||d.bags&&d.bags.length){h+='<section class="sec"><div class="sec-h"><h2>Observações do dia</h2><span class="tape"></span></div>'+notesHtml(d.dayNotes,noteCtxRoteiro());
-    if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){h+=noteHtml('Bagagens e materiais: '+x.text,'all')});h+='</section>'}
-  if(isShowDay(d)&&!(d.gyn&&d.gyn.to)&&!(d.buses||[]).some(function(b){return dkey(d)&&b.to&&nrm(b.to).indexOf(nrm(d.city))>=0}))h+=legCard(d);
+  var notes=(d.dayNotes||[]).slice();
+  var nh=notes.length?notesHtml(notes,noteCtxRoteiro()):'';
+  if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){nh+=noteHtml('Bagagens e materiais: '+x.text,'all')});
+  if(nh.replace(/<[^>]*>/g,'').trim())h+='<section class="sec"><div class="sec-h"><h2>Observações do dia</h2><span class="tape"></span></div>'+nh+'</section>';
 
-  // timeline
-  h+='<section class="sec"><div class="sec-h"><h2>Timeline</h2><span class="tape"></span>'+(inl()?'<button class="edit add" data-act="add-step">+ Etapa</button>':'')+'</div>';
+  h+='<section class="sec"><div class="sec-h"><h2>Timeline</h2><span class="tape"></span></div>';
   h+='<div class="seg" role="group" aria-label="Filtro"><button type="button" data-act="mine-on" aria-pressed="'+ui.onlyMine+'">Só o meu</button><button type="button" data-act="mine-off" aria-pressed="'+(!ui.onlyMine)+'">Equipe toda</button></div>';
-  var steps=d.steps.slice();
-  var shown=steps.filter(function(s){return !ui.onlyMine||applies(s.who,me)});
+  var shown=[];steps.forEach(function(s,i){if(vis[i])shown.push(i)});
   if(!shown.length) h+='<div class="empty"><b>Nada para você neste dia.</b>Toque em “Equipe toda” para ver o roteiro completo.</div>';
   else{
     h+='<ol class="tl">';
-    shown.forEach(function(s){
+    shown.forEach(function(i){var s=steps[i];
       var mine=applies(s.who,me), m=MODAL[s.modal]||MODAL.chegada;
       h+='<li><div class="t">'+esc(s.time)+'</div><div class="node" style="background:'+m.c+'" title="'+esc(m.n)+'">'+icon(s.modal)+'</div>';
-      h+='<div class="card'+(mine?' mine':' dim')+'"><div class="card-top"><div class="card-t">'+esc(s.title)+'</div>'+(inl()?'<button class="edit" data-act="edit-step" data-id="'+s.id+'">Editar</button>':'')+'</div>';
-      if(s.updated) h+='<div><span class="upd">Atualizado</span></div>';
+      h+='<div class="card'+(mine?' mine':' dim')+'"><div class="card-top"><div class="card-t">'+esc(s.title)+'</div>'+(s.updated?'<span class="upd">Atualizado</span>':'')+'</div>';
       if(s.note) h+='<div class="card-n">'+esc(s.note)+'</div>';
       h+=whoView(s.who,mine);
+      if(att[i]) h+=att[i].map(function(x){return x.h}).join('');
       if(s.updated) h+='<div class="note">Alterado por '+esc(s.updated.by)+' em '+esc(fmtAt(s.updated.at))+'</div>';
       h+='</div></li>';
     });
@@ -299,51 +372,17 @@ function roteiroView(){
   }
   h+='</section>';
 
-  // flights
-  if(d.flights.length){
-    h+='<section class="sec"><div class="sec-h"><h2>Voos</h2><span class="tape"></span></div>';
-    d.flights.forEach(function(f){h+=passView(f,d)});
-    h+='</section>';
-  }
-  if(d.gyn&&d.gyn.to) h+=gynCard(d);
-  // bus
-  if(d.buses&&d.buses.length){
-    h+='<section class="sec"><div class="sec-h"><h2>Rota do ônibus</h2><span class="tape"></span></div>';
-    d.buses.forEach(function(b){
-      var q=b.link?b.link:'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(b.from)+'&destination='+encodeURIComponent(b.to)+'&travelmode=driving';
-      h+='<div class="route-card"><div class="event-h"><span class="etype">'+esc(b.label)+'</span></div>'+routeMap(b.from,b.to)+'<div class="rline"><span class="d"></span><span class="nm">'+esc(b.from)+'</span><span class="tm">'+val(b.dep)+'</span>';
-      (b.stops||[]).forEach(function(st){h+='<span class="bar"></span><span></span><span></span><span class="d stop"></span><span class="nm stop">'+esc(st)+'</span><span></span>'});
-      h+='<span class="bar"></span><span></span><span></span><span class="d" style="border-color:var(--tape)"></span><span class="nm">'+esc(b.to)+'</span><span class="tm">'+(b.eta?esc(b.eta):ni('previsão n/i'))+'</span></div>';
-      if(b.dist||b.dur) h+='<dl class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>Distância</dt><dd>'+val(b.dist)+'</dd></div><div><dt>Tempo de estrada</dt><dd>'+val(b.dur)+'</dd></div></dl>';
-      if(b.note) h+='<div class="card-n">'+esc(b.note)+'</div>';
-      h+=navBtns(b.from,b.to,b.link)+'</div>';
-    });
-    h+='</section>';
-  }
-  // vans
-  h+='<section class="sec"><div class="sec-h"><h2>Vans</h2><span class="tape"></span>'+(inl()?'<button class="edit add" data-act="add-van">+ Van</button>':'')+'</div>';
-  if(d.vans.length){
-    h+='<div class="vans">';
-    d.vans.forEach(function(v){var tm=S.teams[v.team]||S.teams.nd;
-      h+='<div class="van"><span class="stripe" style="background:var('+tm.color+')"></span><div style="min-width:0"><div class="card-t">'+esc(v.name)+(v.updated?' <span class="upd">Atualizado</span>':'')+'</div><div class="card-n">'+esc(v.people||'Lista de passageiros não informada')+'</div></div><div style="display:grid;justify-items:end;gap:4px"><span class="tm">'+esc(v.time)+'</span>'+(inl()?'<button class="edit" data-act="edit-van" data-id="'+v.id+'">Editar</button>':'')+'</div></div>';
-    });
-    h+='</div>';
-  } else h+='<div class="card-n">'+ni('ainda não enviadas')+(d.vansNote?' '+esc(d.vansNote):'')+'</div>';
-  h+='</section>';
-  // hotel
-  h+='<section class="sec"><div class="sec-h"><h2>Hotel</h2><span class="tape"></span>'+(inl()?'<button class="edit add" data-act="edit-hotel">'+(d.hotel?'Editar':'+ Hotel')+'</button>':'')+'</div>';
-  if(d.hotel){var o=d.hotel;
-    h+='<div class="hotel"><div class="card-top"><h3 style="flex:1">'+esc(o.name)+'</h3>'+(o.updated?'<span class="upd">Atualizado</span>':'')+'</div>';
-    h+='<dl class="kv"><div><dt>Check-in</dt><dd>'+val(o.checkin)+'</dd></div><div><dt>Check-out</dt><dd>'+val(o.checkout)+'</dd></div><div><dt>Até o evento</dt><dd>'+val(o.distance)+'</dd></div><div><dt>Responsável</dt><dd style="font-family:var(--f-body)">'+val(o.contact)+'</dd></div></dl>';
-    if(o.address) h+='<div class="card-n">'+esc(o.address)+'</div><a class="link" target="_blank" rel="noopener" href="'+esc(o.maps&&/^https:/.test(o.maps)?o.maps:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.name+' '+o.address))+'">Abrir no Maps ↗</a>';
-    if(o.phone) h+='<div class="card-n">Telefone: <span class="mono" style="user-select:all">'+esc(o.phone)+'</span></div>';
-    if(o.group) h+='<div class="card-n">'+esc(o.group)+'</div>';
-    if(d.rooming.length){h+='<div class="eyebrow" style="margin-top:6px">Rooming list</div>';d.rooming.forEach(function(r){h+='<div class="room">'+esc(r)+'</div>'})}
-    (o.notes||[]).forEach(function(n){h+='<div class="flag info">'+IC_INFO+'<span>'+esc(n)+'</span></div>'});
-    if(o.updated) h+='<div class="note">Fonte: '+esc(o.updated.by)+' · '+esc(fmtAt(o.updated.at))+'</div>';
-    h+='</div>';
-  } else h+='<div class="card-n">'+ni('ainda não enviado')+'</div>';
-  h+='</section>';
+  /* o que não tem etapa própria no roteiro aparece uma vez aqui */
+  var more='';
+  d.flights.forEach(function(f,k){if(!D('f'+k))more+=passView(f,d)});
+  (d.buses||[]).forEach(function(b,k){if(!D('b'+k))more+='<div class="route-card"><div class="event-h"><span class="etype">'+esc(b.label||'Ônibus')+'</span></div>'+busAtt(b,'').replace(/^<div class="tl-att">/,'<div>')+'</div>'});
+  if(d.gyn&&d.gyn.to&&!D('g'))more+=gynCard(d).replace(/^<section class="sec">/,'<div>').replace(/<\/section>$/,'</div>');
+  if(legLine&&!D('l'))more+='<div class="card-n">'+legLine+'</div>';
+  var vl=d.vans.filter(function(v,k){return !D('v'+k)});
+  if(vl.length) more+='<div class="vans">'+vl.map(function(v){var tm=S.teams[v.team]||S.teams.nd;return '<div class="van"><span class="stripe" style="background:var('+tm.color+')"></span><div style="min-width:0"><div class="card-t">'+esc(v.name)+(v.updated?' <span class="upd">Atualizado</span>':'')+'</div><div class="card-n">'+esc(v.people||'Lista de passageiros não informada')+'</div></div><span class="tm">'+esc(v.time||'n/i')+'</span></div>'}).join('')+'</div>';
+  else if(!d.vans.length&&d.vansNote&&!(d.dayNotes||[]).some(function(n){return quSim(n,d.vansNote)>=0.5})) more+='<div class="card-n">Vans: '+esc(d.vansNote)+'</div>';
+  if(d.hotel&&d.hotel.name&&!D('h')) more+='<div class="route-card">'+hotelAtt(d).replace(/^<div class="tl-att">/,'<div>')+'</div>';
+  if(more) h+='<section class="sec"><div class="sec-h"><h2>Também neste dia</h2><span class="tape"></span></div><div class="alsogrid">'+more+'</div></section>';
   return h;
 }
 function whoView(w,mine){
@@ -391,19 +430,16 @@ var DUTIES={prod:['Logística da turnê: roteiro, hotéis, vans, voos e ônibus'
  bus:['Rota do ônibus e horários de saída','Paradas e troca de motoristas (pausa de 30 min a cada 4 h)'],
  cont:['Fotos e vídeos da turnê','Vai na van da Produção, principalmente na saída para o show'],
  om:['Acompanhar a agenda e os shows da turnê']};
-function dutiesFor(p){var r=[];if(/camarim/i.test(p.role||''))r=['Camarim: local, pedidos e responsável no evento','Conferir o camarim antes da chegada dos artistas'];return r.concat(DUTIES[p.team]||['Acompanhar o roteiro e os avisos da produção'])}
+function dutiesFor(p){var r=[];if(/camarim/i.test(p.role||''))r=['Camarim: local, pedidos e responsável no evento','Conferir o camarim antes da chegada dos artistas'];return r.concat(DUTIES[p.team]||['Acompanhar o roteiro e os avisos da produção']).map(function(t){var m=/^(.*) combinados com o (\S+)$/.exec(t);return m&&m[2]===p.name?'Combinar '+m[1].charAt(0).toLowerCase()+m[1].slice(1)+' com '+(p.team==='band'?'a banda':'a equipe técnica'):t})}
 function remindersFor(p,pn){var r=[],nm=nextMine(),ns=nextShow().t,ev=ns.events.filter(function(e){return e.type==='show'})[0]||{};
   (p.reminders||[]).forEach(function(t){r.push(['',t])});
   (pn||[]).forEach(function(n){r.push(['Aviso:',n.text])});
   var tk=p.team;
   if(tk==='tec'&&ev.showtime)r.push(['Ponto:','bata no início da montagem e no final ('+ns.dd+'/'+ns.mm+')']);
-  if((tk==='band'||tk==='tec')&&ev.soundcheck)r.push(['Passagem:',ev.soundcheck+' em '+ns.city]);
   if(tk==='seg')r.push(['Reconhecimento:','envie as fotos e vídeos do local de '+ns.city+' pela aba Segurança']);
   if(tk==='bus')r.push(['Estrada:','confira as paradas e a troca de motoristas na aba Estrada']);
   if(tk==='trip')r.push(['Voo:','confira o NOTAM e o tempo na aba Voo']);
   if(/camarim/i.test(p.role||''))r.push(['Camarim:','confira os pedidos e o responsável na aba Camarim']);
-  var kw=tk==='band'?/mala|instrument|mochila|passagem|banda|bag/i:tk==='tec'?/t[ée]cnica|carga|cargo|montagem|backline|palco|cen[áa]rio|mala|fogos/i:null;
-  nextShow().days.filter(function(d){return dkey(d)>=todayKey()||d===ns}).forEach(function(d){(d.dayNotes||[]).filter(function(n){return noteFor(n,tk)&&noteKind(n)!=='other'||(kw&&kw.test(n))}).forEach(function(n){r.push([d.dd+'/'+d.mm+':',n])});if(['band','tec','prod'].indexOf(tk)>=0)(d.bags||[]).forEach(function(x){r.push([d.dd+'/'+d.mm+' · materiais:',x.text])})});
   ((S.sectorTips||{})[tk]||[]).forEach(function(t){r.push(['',t])});
   return r}
 function myDayHtml(d){
@@ -1271,7 +1307,6 @@ function prodView(){
   h+='<section class="sec"><div class="sec-h"><h2>Ao vivo do dia</h2><span class="tape"></span></div>'+(lv.length?'<div class="seclist">'+lv.map(function(x){var c=LT[x.type]||LT.aviso;return '<div class="secitem" style="border-left-color:'+c[1]+'"><div class="k">'+esc(x.time)+' · '+esc(c[0])+' · '+esc(x.byName)+(x.aud!=='all'?' · '+(x.aud==='art'?'artistas':'equipe'):'')+'</div><div class="v">'+esc(x.text)+'</div></div>'}).join('')+'</div>':'<div class="empty"><b>Nenhuma atualização ao vivo neste dia.</b></div>')+'</section>';
   var pd=pendencias().filter(function(x){return x[0]===d.id});
   h+='<section class="sec"><div class="sec-h"><h2>O que falta deste dia</h2><span class="tape"></span></div>'+(pd.length?pd.map(function(x){return '<div class="ncard rem hot"><div class="nb">'+x[2]+'</div></div>'}).join(''):'<div class="card-n">Nada pendente.</div>')+'</section>';
-  if(d.rooming&&d.rooming.length) h+='<section class="sec"><div class="sec-h"><h2>Rooming da equipe</h2><span class="tape"></span></div><div class="card">'+d.rooming.map(function(r){return '<div class="card-n">'+esc(r)+'</div>'}).join('')+'</div></section>';
   h+='<div class="btnrow"><button type="button" class="btn primary" data-tab="roteiro">Roteiro do dia</button>'+(ad?'<button type="button" class="btn" data-tab="artistas">Artístico do dia</button>':'')+'</div>';
   return h;
 }
