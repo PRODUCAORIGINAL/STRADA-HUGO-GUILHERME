@@ -1,6 +1,7 @@
 
 (function(){
 "use strict";
+try{var CSSV='23';if(getComputedStyle(document.documentElement).getPropertyValue('--cssv').trim()!==CSSV&&sessionStorage.getItem('strada:cssr')!==CSSV){sessionStorage.setItem('strada:cssr',CSSV);location.reload();return}}catch(e){}
 var S = JSON.parse(document.getElementById('state').textContent);
 var LS = {get:function(k){try{return JSON.parse(localStorage.getItem('strada:'+k))}catch(e){return null}},set:function(k,v){try{localStorage.setItem('strada:'+k,JSON.stringify(v))}catch(e){}}};
 var ui = {mode: LS.get('mode')||'team', admTab:'geral', realMe:null, me: LS.get('me'), tab: LS.get('tab')||'inicio', day: null, onlyMine: LS.get('onlyMine')!==false, dirty:false, sheet:null, loginPick:null, loginErr:'', toast:''};
@@ -255,7 +256,7 @@ function notesHtml(list,ctx){return (list||[]).filter(function(n){return noteFor
 function noteCtxRoteiro(){return (!isAdmin()&&(acc()==='art'||acc()==='artfull'))?'art':'all'}
 
 /* local do evento: nome em destaque, endereço menor e botão de mapa (nunca espremido na grade de horários) */
-var IC_PIN='<svg class="vpin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+var IC_PIN='<svg class="vpin" width="18" height="18" style="width:18px;height:18px;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 function venueHtml(e){var v=String(e&&e.venue||'').trim();if(!v)return '<div class="venue"><span class="vn">Local '+ni()+'</span></div>';var i=v.indexOf(' · '),nm=i>0?v.slice(0,i):v,ad=i>0?v.slice(i+3):'';if(!ad&&nm.length>40){var j=nm.indexOf(',');if(j>0&&j<40){ad=nm.slice(j+1).trim();nm=nm.slice(0,j)}}
   return '<div class="venue">'+IC_PIN+'<div style="min-width:0"><div class="vn">'+esc(nm)+'</div>'+(ad?'<div class="va">'+esc(ad)+'</div>':'')+'<a class="nmap" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v)+'" target="_blank" rel="noopener">Abrir no mapa ↗</a></div></div>'}
 function roteiroView(){
