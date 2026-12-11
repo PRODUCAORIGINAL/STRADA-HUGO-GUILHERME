@@ -49,7 +49,7 @@ function stamp(o){var p=person(ui.me);o.updated={by:p?p.name:'Produção',at:new
 function fmtAt(iso){try{var d=new Date(iso);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
 
 var MODAL = {
- onibus:{n:'Ônibus',c:'var(--t-tec)',i:'<rect x="4" y="3" width="16" height="14" rx="2.5"/><path d="M4 10h16M8 17v2.5M16 17v2.5"/><circle cx="8" cy="13.5" r=".6" fill="currentColor"/><circle cx="16" cy="13.5" r=".6" fill="currentColor"/>'},
+ onibus:{n:'Ônibus',c:'#ffc400',i:'<rect x="4" y="3" width="16" height="14" rx="2.5"/><path d="M4 10h16M8 17v2.5M16 17v2.5"/><circle cx="8" cy="13.5" r=".6" fill="currentColor"/><circle cx="16" cy="13.5" r=".6" fill="currentColor"/>'},
  voo:{n:'Voo comercial',c:'var(--ink)',i:'<path d="M10.5 3.5c0-.8.7-1.5 1.5-1.5s1.5.7 1.5 1.5V9l7.5 4.5v2L13.5 13v5l2.5 2v1.5L12 20.5l-4 1V20l2.5-2v-5L3 15.5v-2L10.5 9z"/>'},
  jato:{n:'Jato',c:'var(--t-band)',i:'<path d="M3 13.5l7-1.5 6-7h2.5l-3 7 4.5-1 1.5-2H23l-1.5 4.5L3 16z"/><path d="M8 16l2.5 3.5H13L12 16"/>'},
  van:{n:'Van',c:'var(--t-cont)',i:'<path d="M2.5 16V8a2 2 0 0 1 2-2h10l4.5 4.5h1a1.5 1.5 0 0 1 1.5 1.5V16z"/><path d="M14.5 6v4.5h5M2.5 11h12"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>'},
@@ -59,7 +59,7 @@ var MODAL = {
  chegada:{n:'Chegada',c:'var(--ink-2)',i:'<path d="M4 12l5 5L20 6"/>'},
  livre:{n:'Liberado',c:'var(--ok)',i:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'}
 };
-function icon(m){var d=MODAL[m]||MODAL.chegada;var fill=(m==='voo'||m==='jato')?'currentColor':'none';return '<svg class="ic" viewBox="0 0 24 24" fill="'+fill+'" stroke="currentColor" stroke-width="'+(fill==='none'?1.8:0)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d.i+'</svg>'}
+function icon(m){if(m==='onibus')return '<img class="ic icbus" src="/img/onibus-frente-64.png" alt="" aria-hidden="true">';var d=MODAL[m]||MODAL.chegada;var fill=(m==='voo'||m==='jato')?'currentColor':'none';return '<svg class="ic" viewBox="0 0 24 24" fill="'+fill+'" stroke="currentColor" stroke-width="'+(fill==='none'?1.8:0)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d.i+'</svg>'}
 var IC_ALERT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.1"/></svg>';
 var IC_INFO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg>';
 var IC_TAB_RESUMO='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>';
@@ -565,14 +565,15 @@ function restOfWeekend(d){var w=weekend(),rest=w.shows.filter(function(x){return
   rest.forEach(function(x){var e=x.events.filter(function(z){return z.type==='show'})[0]||{},lg=arrLeg(x);
     h+='<button type="button" class="van" data-goday="'+x.id+'" style="text-align:left;width:100%"><span class="stripe" style="background:var(--tape)"></span><div style="min-width:0"><div class="card-t">'+x.dd+'/'+x.mm+' · '+esc(x.city)+(x.uf?'/'+esc(x.uf):'')+'</div><div class="card-n">Show '+(e.showtime?esc(e.showtime):'n/i')+(lg?' · bus sai de '+esc(cityN(lg.from))+(lg.dep?' '+esc(lg.dep):''):'')+(x.hotel&&x.hotel.name?' · '+esc(x.hotel.name):'')+'</div></div><span class="tm" style="font-size:13px">Abrir ›</span></button>'});
   return h+'</section>'}
+var BUSART='<img class="busart" src="/img/onibus-lateral-512.png" alt="Ônibus Hugo &amp; Guilherme">';
 function legCard(d){var g=arrLeg(d);if(!g)return '';var fn=cityN(g.from);
-  var h='<section class="sec"><div class="sec-h"><h2>Bus H&amp;G · saindo de '+esc(fn)+'</h2><span class="tape"></span></div>'+chainHtml(d)+'<div class="route-card">'+(routeMap(g.from,g.to)||'<img class="busph" src="'+BUSIMG+'" alt="Ônibus H&amp;G">')+'<div class="rline"><span class="d"></span><span class="nm">'+esc(g.from)+'</span><span class="tm">'+val(g.dep)+'</span><span class="bar"></span><span></span><span></span><span class="d" style="border-color:var(--tape)"></span><span class="nm">'+esc(g.to)+'</span><span class="tm">'+(g.eta?esc(g.eta):ni('previsão n/i'))+'</span></div>';
+  var h='<section class="sec"><div class="sec-h"><h2>Bus H&amp;G · saindo de '+esc(fn)+'</h2><span class="tape"></span></div>'+chainHtml(d)+'<div class="route-card">'+BUSART+(routeMap(g.from,g.to)||'')+'<div class="rline"><span class="d"></span><span class="nm">'+esc(g.from)+'</span><span class="tm">'+val(g.dep)+'</span><span class="bar"></span><span></span><span></span><span class="d" style="border-color:var(--tape)"></span><span class="nm">'+esc(g.to)+'</span><span class="tm">'+(g.eta?esc(g.eta):ni('previsão n/i'))+'</span></div>';
   if(g.inferred)h+='<div class="card-n">Sai direto do show anterior. Horário ainda não informado pela produção.</div>';
   if(g.dist||g.dur) h+='<dl class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>Distância</dt><dd>'+val(g.dist)+'</dd></div><div><dt>Tempo de estrada</dt><dd>'+val(g.dur)+'</dd></div></dl>';
   return h+navBtns(g.from,g.to,g.link)+'</div></section>';
 }
 function gynCard(d){var g=d.gyn,q=g.link||'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent('Goiânia, GO')+'&destination='+encodeURIComponent(g.to)+'&travelmode=driving';
-  var h='<section class="sec"><div class="sec-h"><h2>Bus H&amp;G · saindo de Goiânia</h2><span class="tape"></span></div><div class="route-card">'+(routeMap('Goiânia, GO',g.to)||'<img class="busph" src="'+BUSIMG+'" alt="Ônibus H&amp;G">')+'<div class="rline"><span class="d"></span><span class="nm">Goiânia, GO</span><span class="tm">'+val(g.dep)+'</span><span class="bar"></span><span></span><span></span><span class="d" style="border-color:var(--tape)"></span><span class="nm">'+esc(g.to)+'</span><span class="tm">'+(g.eta?esc(g.eta):ni('previsão n/i'))+'</span></div>';
+  var h='<section class="sec"><div class="sec-h"><h2>Bus H&amp;G · saindo de Goiânia</h2><span class="tape"></span></div><div class="route-card">'+BUSART+(routeMap('Goiânia, GO',g.to)||'')+'<div class="rline"><span class="d"></span><span class="nm">Goiânia, GO</span><span class="tm">'+val(g.dep)+'</span><span class="bar"></span><span></span><span></span><span class="d" style="border-color:var(--tape)"></span><span class="nm">'+esc(g.to)+'</span><span class="tm">'+(g.eta?esc(g.eta):ni('previsão n/i'))+'</span></div>';
   if(g.dist||g.dur) h+='<dl class="kv" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><dt>Distância</dt><dd>'+val(g.dist)+'</dd></div><div><dt>Tempo de estrada</dt><dd>'+val(g.dur)+'</dd></div></dl>';
   return h+navBtns('Goiânia, GO',g.to,g.link)+'</div></section>';
 }
