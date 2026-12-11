@@ -254,6 +254,11 @@ function noteHtml(n,ctx){
 }
 function notesHtml(list,ctx){return (list||[]).filter(function(n){return noteFor(n,ctx)}).map(function(n){return noteHtml(n,ctx)}).join('')}
 function noteCtxRoteiro(){return (!isAdmin()&&(acc()==='art'||acc()==='artfull'))?'art':'all'}
+
+/* local do evento: nome em destaque, endereço menor e botão de mapa (nunca espremido na grade de horários) */
+var IC_PIN='<svg class="vpin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+function venueHtml(e){var v=String(e&&e.venue||'').trim();if(!v)return '<div class="venue"><span class="vn">Local '+ni()+'</span></div>';var i=v.indexOf(' · '),nm=i>0?v.slice(0,i):v,ad=i>0?v.slice(i+3):'';if(!ad&&nm.length>40){var j=nm.indexOf(',');if(j>0&&j<40){ad=nm.slice(j+1).trim();nm=nm.slice(0,j)}}
+  return '<div class="venue">'+IC_PIN+'<div style="min-width:0"><div class="vn">'+esc(nm)+'</div>'+(ad?'<div class="va">'+esc(ad)+'</div>':'')+'<a class="nmap" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v)+'" target="_blank" rel="noopener">Abrir no mapa ↗</a></div></div>'}
 function roteiroView(){
   var d=day(ui.day), me=ui.me;
   var h='<section class="dayhero"><div class="eyebrow">'+d.dd+'/'+d.mm+' · Roteiro do dia</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1>';
@@ -263,7 +268,7 @@ function roteiroView(){
     h+='<div class="events">';
     d.events.forEach(function(e){
       h+='<div class="event"><div class="event-h"><span class="etype '+(e.type==='show'?'show':e.type==='tv'?'tv':'')+'">'+({show:'Show',tv:'TV',pocket:'Pocket',part:'Participação'}[e.type]||esc(e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div>';
-      h+='<dl class="kv"><div><dt>Local</dt><dd>'+val(e.venue)+'</dd></div><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div></dl></div>';
+      h+=venueHtml(e)+'<dl class="kv kv3"><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div></dl></div>';
     });
     h+='</div>';
   } else h+='<div class="flag info">'+IC_INFO+'<span>Dia de deslocamento. Sem evento no roteiro.</span></div>';
@@ -399,7 +404,7 @@ function dateInfo(d){var y=new Date().getFullYear(),dt=new Date(y,+d.mm-1,+d.dd)
 function inicioView(){
   var ns=nextShow(),d=ns.t,di=dateInfo(d),p=person(ui.me);
   var h='<section class="dayhero"><div class="eyebrow">Próximo show · '+esc(di.wd)+', '+d.dd+'/'+d.mm+'</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1><span class="count">'+esc(di.txt)+'</span>';
-  d.events.forEach(function(e){h+='<div class="event"><div class="event-h"><span class="etype show">'+esc(({show:'Show',tv:'TV',pocket:'Pocket',part:'Part.'}[e.type]||e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div><div class="card-n">'+(e.venue?esc(e.venue):'Local '+ni())+'</div><dl class="kv"><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div><div></div></dl></div>'});
+  d.events.forEach(function(e){h+='<div class="event"><div class="event-h"><span class="etype show">'+esc(({show:'Show',tv:'TV',pocket:'Pocket',part:'Part.'}[e.type]||e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div>'+venueHtml(e)+'<dl class="kv kv3"><div><dt>Passagem</dt><dd>'+val(e.soundcheck)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div><div><dt>Duração</dt><dd>'+val(e.duration)+'</dd></div><div></div></dl></div>'});
   h+='</section>'+teamRoomCard();
   h+=legCard(d);
   h+='<section class="sec"><div class="sec-h"><h2>Sua logística até lá</h2><span class="tape"></span></div>';
@@ -1117,7 +1122,7 @@ function liveSheet(){
 function agPrevView(d){
   var di=dateInfo(d),me=ui.me,mine=d.steps.some(function(s){return applies(s.who,me)});
   var h='<div class="scrim" data-ag="close"><div class="sheet" role="dialog" aria-modal="true" aria-label="Prévia de '+esc(d.city)+'"><div class="sheet-in"><div class="eyebrow">'+esc(di.wd)+', '+d.dd+'/'+d.mm+' · '+esc(di.txt)+'</div><h3 class="disp" style="font-size:40px;line-height:1;margin:4px 0">'+esc(d.city)+' <span class="uf">'+esc(d.uf)+'</span></h3><span class="pill'+(mine?' you':' not')+'">'+(mine?'Você vai':'Sem você')+'</span>';
-  d.events.forEach(function(e){h+='<div class="event" style="margin-top:10px"><div class="event-h"><span class="etype show">'+esc(({show:'Show',tv:'TV',pocket:'Pocket',part:'Part.'}[e.type]||e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div><dl class="kv"><div><dt>Local</dt><dd>'+val(e.venue)+'</dd></div><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div></dl></div>'});
+  d.events.forEach(function(e){h+='<div class="event" style="margin-top:10px"><div class="event-h"><span class="etype show">'+esc(({show:'Show',tv:'TV',pocket:'Pocket',part:'Part.'}[e.type]||e.type))+'</span><span class="event-name">'+esc(e.name)+'</span></div>'+venueHtml(e)+'<dl class="kv kv3"><div><dt>Show time</dt><dd>'+val(e.showtime)+'</dd></div></dl></div>'});
   var tr=[];d.flights.forEach(function(f){tr.push((f.kind==='jato'?'Jato':(f.cia||'Voo')+' '+(f.num||''))+' · '+(f.from||'?')+' → '+(f.to||'?')+(f.dep?' · '+f.dep:'')+(applies(f.who,me)?' (você)':''))});
   (d.buses||[]).forEach(function(b){tr.push(b.label+' · '+b.from+' → '+b.to+(b.dep?' · '+b.dep:''))});
   if(d.gyn&&d.gyn.to) tr.push('Bus H&G · Goiânia → '+d.gyn.to+(d.gyn.dep?' · '+d.gyn.dep:''));
@@ -1276,13 +1281,13 @@ function quickUpdView(){
   if(QU.plan){var P=QU.plan;
     h+='<div class="card-n" style="margin-bottom:8px">'+esc(P.summary||'Mudanças encontradas:')+'</div>';
     (P.changes||[]).forEach(function(c,i){h+='<label class="qchg"><input type="checkbox" data-qc="'+i+'"'+(c._off?'':' checked')+'><span>'+esc(quLabel(c))+'</span></label>'});
-    if(!(P.changes||[]).length) h+='<div class="card-n">Nada para mudar foi encontrado.</div>';
+    if(!(P.changes||[]).length) h+='<div class="flag" style="margin-top:6px">'+IC_ALERT+'<span>O leitor não achou nada para mudar na logística. Nada foi publicado. Se o material tinha informação, cole o texto aqui ou mande como foto.</span></div>';
     h+='<div class="sheet-actions" style="margin-top:10px"><span class="sp"></span><button type="button" class="btn" data-qu="cancel">Descartar</button>'+((P.changes||[]).length?'<button type="button" class="btn primary" data-qu="apply">Aplicar no app</button>':'')+'</div><div class="card-n">Ao aplicar, o app já publica para todos os portais.</div>';
     return h+'</section>';
   }
   h+='<div class="card-n" style="margin-bottom:8px">Cole o texto do grupo ou anexe o PDF do roteiro. O app lê, mostra o que vai mudar e você confirma.</div>';
   h+='<textarea id="qu-text" placeholder="Ex.: Amanhã a van técnica sai 13h do hotel. Hotel em Taubaté: Ibis, check-in 14h.">'+esc(QU.text)+'</textarea>';
-  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(QU.file?esc(QU.file.name.slice(0,28)):'Anexar PDF ou .txt')+'<input type="file" id="qu-file" accept="application/pdf,.pdf,text/plain,.txt" hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-qu="go"'+(QU.busy?' disabled':'')+'>'+(QU.busy?'Lendo…':'Ler e atualizar')+'</button></div>';
+  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(QU.file?esc(QU.file.name.slice(0,28)):'Anexar PDF, foto ou .txt')+'<input type="file" id="qu-file" accept="application/pdf,.pdf,image/*,text/plain,.txt" hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-qu="go"'+(QU.busy?' disabled':'')+'>'+(QU.busy?'Lendo…':'Ler e atualizar')+'</button></div>';
   if(QU.msg) h+='<div class="card-n" style="margin-top:8px">'+esc(QU.msg)+'</div>';
   h+='<div class="sheet-actions" style="margin-top:10px"><span class="card-n" style="flex:1">Juntar horários repetidos que já estão no app (ex.: a mesma saída de ônibus escrita duas vezes).</span><button type="button" class="btn" data-qu="dedupe">Revisar repetidos</button></div>';
   return h+'</section>';
@@ -1302,12 +1307,18 @@ function pdfText(file){return file.arrayBuffer().then(function(buf){return loadP
 function quContext(){return S.days.map(function(d){return d.dd+'/'+d.mm+' '+d.city+' ('+d.uf+'): '+d.steps.map(function(s){return '['+s.id+'] '+s.time+' '+s.modal+' '+s.title+(s.note?' ('+String(s.note).slice(0,60)+')':'')}).join('; ')+(d.hotel?' | hotel '+d.hotel.name:'')}).join('\n')}
 function quRedact(t){return String(t||'').replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g,'[CPF removido]').replace(/\b(\d{2})\/(\d{2})\/(19\d{2}|200\d|201[0-5])\b/g,'[data removida]').replace(/DATA DE\s*\n?\s*NASCIMENTO/gi,'').replace(/\bCPF\b/g,'')}
 function quWeekendCtx(){try{var w=weekend();return w.shows.map(function(d){return d.dd+'/'+d.mm+' '+d.city}).join(', ')}catch(e){return ''}}
+
+/* PDF que é imagem (convite, flyer, print): manda as páginas como foto para o leitor */
+function canvasJpeg(cv){return cv.toDataURL('image/jpeg',0.82).split(',')[1]}
+function pdfImages(file,max){return file.arrayBuffer().then(function(buf){return loadPdfJs().then(function(lib){return lib.getDocument({data:buf}).promise}).then(function(doc){var out=[],n=Math.min(doc.numPages,max||4),chain=Promise.resolve();for(var i=1;i<=n;i++)(function(i){chain=chain.then(function(){return doc.getPage(i).then(function(pg){var v0=pg.getViewport({scale:1}),sc=Math.min(2.5,1400/Math.max(v0.width,v0.height)),v=pg.getViewport({scale:sc}),cv=document.createElement('canvas');cv.width=Math.round(v.width);cv.height=Math.round(v.height);var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);return pg.render({canvasContext:cx,viewport:v}).promise.then(function(){out.push(canvasJpeg(cv))})})})})(i);return chain.then(function(){return out})})})}
+function fileImage(file){return new Promise(function(ok,no){var u=URL.createObjectURL(file),im=new Image();im.onload=function(){var k=Math.min(1,1600/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);ok([canvasJpeg(cv)])};im.onerror=function(){no(new Error('imagem inválida'))};im.src=u})}
 function quRun(){
   var ta=document.getElementById('qu-text');QU.text=ta?ta.value:QU.text;
   if(!QU.text.trim()&&!QU.file){QU.msg='Cole um texto ou anexe um arquivo.';render();return}
   QU.busy=true;QU.msg='';render();
-  var getText=QU.file?(/pdf$/i.test(QU.file.type)||/\.pdf$/i.test(QU.file.name)?pdfText(QU.file):QU.file.text()):Promise.resolve('');
-  getText.then(function(ft){var src=quRedact((QU.text.trim()+'\n\n'+(ft||'')).trim()).slice(0,30000);
+  var isPdf=QU.file&&(/pdf$/i.test(QU.file.type)||/\.pdf$/i.test(QU.file.name)),isImg=QU.file&&/^image\//.test(QU.file.type||''),imgs=[];
+  var getText=QU.file?(isPdf?pdfText(QU.file).then(function(t){if(String(t||'').replace(/\s+/g,' ').trim().length>=250)return t;return pdfImages(QU.file,4).then(function(a){imgs=a;return t},function(){return t})}):isImg?fileImage(QU.file).then(function(a){imgs=a;return ''}):QU.file.text()):Promise.resolve('');
+  getText.then(function(ft){var src=quRedact((QU.text.trim()+'\n\n'+(ft||'')).trim()).slice(0,30000);if(!src&&imgs.length)src='[material em imagem: '+(QU.file?QU.file.name:'foto')+']';
     var saveInbox=function(){if(liveDb){var p=person(ui.me);liveDb.collection('inbox').add({at:new Date().toISOString(),by:p.id,byName:p.name,file:QU.file?QU.file.name:'',text:src.slice(0,20000)}).catch(function(){})}};
     return (window.claude&&window.claude.use?window.claude.use('sample'):Promise.resolve(null)).then(function(sample){
       if(!sample){saveInbox();QU.busy=false;QU.msg='O leitor automático não está disponível nesta tela. O material ficou salvo em Recebidos para aplicar depois.';render();return}
@@ -1321,7 +1332,7 @@ function quRun(){
         'QUEM VAI EM QUAL TRANSPORTE (leitura de continuidade, vale para todos): Rafa (videomaker) e Cica (fotógrafo), setor Conteúdo, vão sempre na van de Produção, principalmente na saída para o show; o app já faz isso sozinho, não precisa repetir. Quem embarca no jato com os artistas segue com eles no carro do hangar até o evento e não pega van; o app já faz isso também. Quem chega por um transporte segue no transporte ligado a ele (ex.: quem chega no ônibus da banda segue com a banda). O que a produção (Dandan, Julia, Luizmar) escrever nominalmente prevalece: se o material disser que uma pessoa vai em outro carro/van/jato, use "people" naquele transporte e "notPeople" no transporte de onde ela sai (op "step" no item existente).\n'+
         'Hotel: "equipe" = produção, banda e técnica; "artistico" = artistas, assessores, segurança, tripulação e staff. Se o material não disser a data, use a data do show cuja cidade aparece no material; se não houver cidade, use o próximo show. FIM DE SEMANA ATUAL: '+quWeekendCtx()+'. Rooming: só use "room" quando o material trouxer o número real do quarto (números de linha 1, 2, 3 não são quarto). Lista de quartos sem data: use a data do próximo show em que o hotel citado aparece em DIAS JÁ NO APP (ou o próximo show). Só a lista de quartos do artístico/staff sem hotel e sem data é a lista padrão e não vira change. Não repita aviso que já existe em AVISOS JÁ NO APP: se for o mesmo assunto atualizado, mande o texto novo completo que o app substitui.\n'+
         'Regras: use só o que está escrito, nunca invente horário, nome ou lugar; horários no formato 14h00; um change "day" por data, só com os horários que o material traz para aquela data (o app junta com os que já existem); não inclua CPF nem data de nascimento; se nada servir, changes vazio.\n\nDIAS JÁ NO APP:\n'+quContext()+'\n\nAVISOS JÁ NO APP:\n'+(S.notices||[]).slice(0,30).map(function(x){return '- '+String(x.text).slice(0,160)}).join('\n')+'\n\nMATERIAL:\n'+src;
-      return sample.json(prompt,{modelTier:'complex'}).then(function(v){
+      return sample.json(prompt+(imgs.length?'\nO MATERIAL também veio como imagem (páginas anexadas): leia tudo o que está escrito nas imagens com atenção, inclusive datas, horários, locais e endereços.':''),{modelTier:'complex',images:imgs}).then(function(v){
         if(!v||!Array.isArray(v.changes))throw {message:'resposta sem mudanças'};
         v.changes.forEach(function(c){if(c&&c.op==='day'&&!/^\d{1,2}\/\d{1,2}$/.test(String(c.date||''))){var w=weekend().shows,cc=nrm(c.city||''),hit=w.filter(function(d){return cc&&nrm(d.city).indexOf(cc)>=0})[0]||w[0];if(hit){c.date=hit.dd+'/'+hit.mm;c.city=c.city||hit.city}}});
         v.changes=v.changes.filter(function(c){return c&&(c.op==='notice'&&c.text||c.op==='step'&&c.id&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||''))||c.op==='day'&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||'')))}).slice(0,40);

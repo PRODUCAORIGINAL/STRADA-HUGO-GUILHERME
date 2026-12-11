@@ -262,8 +262,9 @@
 
   /* ---------- leitor automático (Edge Function "leitor" no Supabase) ---------- */
   var sample = {
-    json: function (prompt) {
-      return sb.functions.invoke('leitor', { body: { prompt: String(prompt || '') } }).then(function (r) {
+    json: function (prompt, opt) {
+      var imgs = (opt && opt.images) || [];
+      return sb.functions.invoke('leitor', { body: { prompt: String(prompt || ''), images: imgs.slice(0, 4) } }).then(function (r) {
         if (!r.error) {
           if (r.data && r.data.json) return r.data.json;
           throw new Error((r.data && r.data.error) || 'resposta vazia');

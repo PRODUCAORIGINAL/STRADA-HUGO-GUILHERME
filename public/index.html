@@ -121,6 +121,12 @@ svg.ic{width:20px;height:20px;flex:none}
 .etype.tv{background:var(--blue-2);color:var(--ink)}
 .event-name{font-weight:700}
 .kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kv.kv3{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}
+.venue{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.venue .vpin{width:18px;height:18px;flex:none;margin-top:2px;color:var(--tape)}
+.venue .vn{font-weight:800;font-size:16px;line-height:1.25}
+.venue .va{font-size:13px;color:var(--ink-2);margin-top:2px;line-height:1.35}
+.venue a.nmap{display:inline-block;margin-top:6px;font-size:13px;font-weight:800;color:var(--tape);text-decoration:none}
 .kv div{display:grid;gap:2px;min-width:0}
 .kv dt{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
 .kv dd{margin:0;font-family:var(--f-mono);font-size:14px;font-weight:700}
@@ -437,7 +443,7 @@ html.th-adm body{background-image:none}
 .preview-bar .btn{background:var(--tape);color:var(--tape-ink);padding:6px 10px}
 .admin-link{border:1px solid var(--tape);background:none;color:var(--tape);border-radius:99px;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 @media (max-width:420px){.brand span{display:none}}
-@media (max-width:380px){.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.pass{grid-template-columns:minmax(0,1fr) 76px}}
+@media (max-width:380px){.kv:not(.kv3){grid-template-columns:repeat(2,minmax(0,1fr))}.pass{grid-template-columns:minmax(0,1fr) 76px}}
 @media (prefers-reduced-motion:no-preference){.daychip,.btn,.person{transition:background .15s,border-color .15s}}
 </style>
 </head>
