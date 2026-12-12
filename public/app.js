@@ -246,6 +246,7 @@ var NOTE_SEC={tec:['local','transp','contato','cen','other'],band:['local','hote
 var NOTE_CONT={tec:/palco|carregador|contratante|produtor/i,seg:/seguran|contratante/i,artc:/camarim|seguran|contratante/i};
 /* segurança, jato, NOTAM: só para quem tem a logística dos artistas */
 function seesArtLog(){var p=person(ui.me);return !!p&&(isAdmin()||hidAdm(p)||canArtists()||isArtist()||p.team==='seg'||p.team==='artc'||p.team==='trip')}
+var ART_NOTE=/seguran|reconhec|notam|escolta|jato|hangar|pista|aeronave|decolagem|trajeto|hospital|\bsuv|sensa[çc][ãa]o t[ée]rmica|previs[ãa]o no hor|artista/i;
 function noteFor(n,ctx){if(/seguran|notam|escolta|jato|hangar|pista|aeronave|decolagem/i.test(n)&&!seesArtLog())return false;var k=noteKind(n),al=NOTE_SEC[ctx];if(ctx==='prod'||ctx==='om'||ctx==='all')return true;if(!al)al=['local','hotel','atr'];return al.indexOf(k)>=0}
 function telLinks(t){return t.replace(/\(?0?\d{2,3}\)?\s?9?\d{4}-?\d{4}/g,function(m){return '<a class="tel" href="tel:'+m.replace(/\D/g,'')+'">'+m+'</a>'})}
 function noteHtml(n,ctx){
@@ -430,7 +431,7 @@ function painelView(asProd){
   var rem=remindersFor(p,personalNotes);
   h+='<section class="sec"><div class="sec-h"><h2>Lembretes para você</h2><span class="tape"></span></div>'+(rem.length?rem.map(function(r){return '<div class="ncard rem'+(r[0]?' hot':'')+'"><div class="nb">'+(r[0]?'<b>'+esc(r[0])+'</b> ':'')+esc(r[1])+'</div></div>'}).join(''):'<div class="card-n">Nenhum lembrete agora.</div>')+'</section>';
   var nm0=nextMine(),od=nm0?nm0.d:nextShow().t;
-  if(od){var onh=notesHtml(od.dayNotes||[],noteCtxRoteiro());(od.bags||[]).forEach(function(x){onh+=noteHtml('Bagagens e materiais: '+x.text,'all')});
+  if(od){var onh=notesHtml((od.dayNotes||[]).filter(function(n){return !ART_NOTE.test(n)}),noteCtxRoteiro());(od.bags||[]).forEach(function(x){onh+=noteHtml('Bagagens e materiais: '+x.text,'all')});
     if(onh.replace(/<[^>]*>/g,'').trim())h+='<section class="sec"><div class="sec-h"><h2>Observações · '+od.dd+'/'+od.mm+' '+esc(shortCity(od))+'</h2><span class="tape"></span></div>'+onh+'</section>'}
   var k0=todayKey();S.days.forEach(function(d){if(dkey(d)>=k0)h+=briefsHtml(d).replace('<h2>Briefing</h2>','<h2>Briefing · '+d.dd+'/'+d.mm+'</h2>')});
   if(isCamarim()) h+=camarimView(true);
@@ -513,7 +514,7 @@ function sectorPanel(p){
   days.forEach(function(d){
     var vans=d.vans.filter(function(v){if(v.team===tk||(tk==='tec'&&/cargo/i.test(v.name)))return true;if(RIDE_HOME[tk]&&quVanKey(v.name).indexOf(RIDE_HOME[tk])>=0){var ls=d.steps.filter(function(x){return x.link==='van:'+v.id})[0];return !ls||applies(ls.who,p.id)}return false});
     var ev=d.events.filter(function(e){return e.type==='show'})[0];
-    var notes=(d.dayNotes||[]).filter(function(n){return noteFor(n,tk)||(kw&&noteKind(n)==='other'&&kw.test(n))}).concat((tk==='band'||tk==='tec'||tk==='prod')?(d.bags||[]).map(function(x){return 'Bagagens e materiais: '+x.text}):[]);
+    var notes=(d.dayNotes||[]).filter(function(n){return (tk==='seg'||!ART_NOTE.test(n))&&(noteFor(n,tk)||(kw&&noteKind(n)==='other'&&kw.test(n)))}).concat((tk==='band'||tk==='tec'||tk==='prod')?(d.bags||[]).map(function(x){return 'Bagagens e materiais: '+x.text}):[]);
     h+='<div class="secitem"><div class="k">'+esc(dateInfo(d).wd)+', '+d.dd+'/'+d.mm+' · '+esc(d.city)+'</div>';
     vans.forEach(function(v){h+='<div class="v"><span class="mono">'+esc(v.time)+'</span> · '+esc(v.name)+(v.people?' · '+esc(v.people):'')+'</div>'});
     if(ev&&(tk==='band'||tk==='tec')) h+='<div class="card-n">'+(ev.soundcheck?'Passagem '+esc(ev.soundcheck)+' · ':'')+'Show '+val(ev.showtime)+'</div>';
@@ -739,7 +740,6 @@ function artistasView(L){
     if(MID&&A.jetNotes&&A.jetNotes.length&&f.aircraft) h+='<div class="card" style="margin-top:10px"><div class="eyebrow">Observações do jato</div>'+A.jetNotes.map(function(n){return '<div class="card-n">'+esc(n)+'</div>'}).join('')+'</div>';
     h+='</section>';
   }
-  if(MID)h+=briefsHtml(S.days.filter(function(x){return x.dd===d.dd&&x.mm===d.mm})[0]);
   h+='<!--§hotel-->';
   var o=d.hotel;
   if(o){
