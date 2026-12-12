@@ -372,7 +372,7 @@ function roteiroView(){
       h+='<li><div class="t">'+esc(s.time)+'</div><div class="node" style="background:'+m.c+'" title="'+esc(m.n)+'">'+icon(s.modal)+'</div>';
       h+='<div class="card'+(mine?' mine':' dim')+'"><div class="card-top"><div class="card-t">'+esc(s.title)+'</div>'+(s.updated?'<span class="upd">Atualizado</span>':'')+'</div>';
       if(s.note) h+='<div class="card-n">'+esc(s.note)+'</div>';
-      h+=whoView(s.who,mine);
+      if(!mine) h+='<div class="who"><span class="pill not">Sem você</span></div>';
       if(att[i]) h+=att[i].map(function(x){return x.h}).join('');
       if(s.updated) h+='<div class="note">Alterado por '+esc(s.updated.by)+' em '+esc(fmtAt(s.updated.at))+'</div>';
       h+='</div></li>';
