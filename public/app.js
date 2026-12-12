@@ -1398,7 +1398,7 @@ function quickUpdView(){
   }
   h+='<div class="card-n" style="margin-bottom:8px">Cole o texto do grupo ou anexe o PDF do roteiro. O app lê, mostra o que vai mudar e você confirma.</div>';
   h+='<textarea id="qu-text" placeholder="Ex.: Amanhã a van técnica sai 13h do hotel. Hotel em Taubaté: Ibis, check-in 14h.">'+esc(QU.text)+'</textarea>';
-  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(QU.file?esc(QU.file.name.slice(0,28)):'Anexar PDF, foto ou .txt')+'<input type="file" id="qu-file" accept="application/pdf,.pdf,image/*,text/plain,.txt" hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-qu="go"'+(QU.busy?' disabled':'')+'>'+(QU.busy?'Lendo…':'Ler e atualizar')+'</button></div>';
+  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(QU.file?(QU.more&&QU.more.length?(QU.more.length+1)+' fotos':esc(QU.file.name.slice(0,28))):'Anexar PDF, fotos ou .txt')+'<input type="file" id="qu-file" accept="application/pdf,.pdf,image/*,text/plain,.txt" multiple hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-qu="go"'+(QU.busy?' disabled':'')+'>'+(QU.busy?'Lendo…':'Ler e atualizar')+'</button></div>';
   if(QU.msg) h+='<div class="card-n" style="margin-top:8px">'+esc(QU.msg)+'</div>';
   h+='<div class="sheet-actions" style="margin-top:10px"><span class="card-n" style="flex:1">Juntar horários repetidos que já estão no app (ex.: a mesma saída de ônibus escrita duas vezes).</span><button type="button" class="btn" data-qu="dedupe">Revisar repetidos</button></div>';
   return h+'</section>';
@@ -1429,7 +1429,7 @@ function quRun(){
   if(!QU.text.trim()&&!QU.file){QU.msg='Cole um texto ou anexe um arquivo.';render();return}
   QU.busy=true;QU.msg='';render();
   var isPdf=QU.file&&(/pdf$/i.test(QU.file.type)||/\.pdf$/i.test(QU.file.name)),isImg=QU.file&&/^image\//.test(QU.file.type||''),imgs=[];
-  var getText=QU.file?(isPdf?pdfText(QU.file).then(function(t){if(String(t||'').replace(/\s+/g,' ').trim().length>=250)return t;return pdfImages(QU.file,4).then(function(a){imgs=a;return t},function(){return t})}):isImg?fileImage(QU.file).then(function(a){imgs=a;return ''}):QU.file.text()):Promise.resolve('');
+  var getText=QU.file?(isPdf?pdfText(QU.file).then(function(t){if(String(t||'').replace(/\s+/g,' ').trim().length>=250)return t;return pdfImages(QU.file,4).then(function(a){imgs=a;return t},function(){return t})}):isImg?Promise.all([QU.file].concat(QU.more||[]).slice(0,4).map(fileImage)).then(function(L){imgs=[].concat.apply([],L).slice(0,4);return ''}):QU.file.text()):Promise.resolve('');
   getText.then(function(ft){var src=quRedact((QU.text.trim()+'\n\n'+(ft||'')).trim()).slice(0,30000);if(!src&&imgs.length)src='[material em imagem: '+(QU.file?QU.file.name:'foto')+']';
     var saveInbox=function(){if(liveDb){var p=person(ui.me);liveDb.collection('inbox').add({at:new Date().toISOString(),by:p.id,byName:p.name,file:QU.file?QU.file.name:'',text:src.slice(0,20000)}).catch(function(){})}};
     return (window.claude&&window.claude.use?window.claude.use('sample'):Promise.resolve(null)).then(function(sample){
@@ -1538,7 +1538,7 @@ function quApply(){
       logH('Atualizou',d.dd+'/'+d.mm+' '+d.city+' (pelo texto/PDF enviado)',d.dd+'/'+d.mm);n++}
   });
   var dup=quDedupeAll();
-  S.updatedAt=new Date().toISOString();ui.dirty=true;QU.plan=null;QU.text='';QU.file=null;QU.msg=n+' mudança(s) aplicada(s) e publicada(s) para todos.'+(dup?' '+dup+' item(ns) repetido(s) juntado(s).':'');render();if(n||dup)publish();
+  S.updatedAt=new Date().toISOString();ui.dirty=true;QU.plan=null;QU.text='';QU.file=null;QU.more=[];QU.msg=n+' mudança(s) aplicada(s) e publicada(s) para todos.'+(dup?' '+dup+' item(ns) repetido(s) juntado(s).':'');render();if(n||dup)publish();
 }
 app.addEventListener('click',function(e){var t=e.target.closest('[data-qu]');if(!t||!isAdmin())return;var a=t.dataset.qu;
   if(a==='dedupe'){var k=quDedupeAll();QU.msg=k?k+' item(ns) repetido(s) juntado(s) e publicado(s) para todos.':'Nenhum horário repetido encontrado.';render();if(k)publish();return}
@@ -1584,7 +1584,7 @@ function quLogView(){var l=quLog();if(!l.length)return '';
     '<div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-qu="undo" data-id="'+esc(x.id)+'">Desfazer esta leitura</button></div></details>'});
   return h}
 app.addEventListener('input',function(e){if(e.target.id==='qu-text')QU.text=e.target.value});
-app.addEventListener('change',function(e){if(e.target.id==='qu-file'){var ta=document.getElementById('qu-text');if(ta)QU.text=ta.value;QU.file=e.target.files[0]||null;render()}
+app.addEventListener('change',function(e){if(e.target.id==='qu-file'){var ta=document.getElementById('qu-text');if(ta)QU.text=ta.value;var fl=[].slice.call(e.target.files||[]);QU.file=fl[0]||null;QU.more=QU.file&&/^image\//.test(QU.file.type||'')?fl.slice(1).filter(function(f){return /^image\//.test(f.type||'')}).slice(0,3):[];if(fl.length>4&&QU.more.length)QU.msg='O leitor lê até 4 fotos por vez. Usei as 4 primeiras.';render()}
   if(e.target.dataset&&e.target.dataset.qc!=null&&QU.plan){QU.plan.changes[+e.target.dataset.qc]._off=!e.target.checked}});
 
 
