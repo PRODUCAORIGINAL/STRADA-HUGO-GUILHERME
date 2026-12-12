@@ -361,6 +361,7 @@ function roteiroView(){
   if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){nh+=noteHtml('Bagagens e materiais: '+x.text,'all')});
   if(nh.replace(/<[^>]*>/g,'').trim())h+='<section class="sec"><div class="sec-h"><h2>Observações do dia</h2><span class="tape"></span></div>'+nh+'</section>';
 
+  h+=briefsHtml(d);
   h+='<section class="sec"><div class="sec-h"><h2>Timeline</h2><span class="tape"></span></div>';
   h+='<div class="seg" role="group" aria-label="Filtro"><button type="button" data-act="mine-on" aria-pressed="'+ui.onlyMine+'">Só o meu</button><button type="button" data-act="mine-off" aria-pressed="'+(!ui.onlyMine)+'">Equipe toda</button></div>';
   var shown=[];steps.forEach(function(s,i){if(vis[i])shown.push(i)});
@@ -394,6 +395,9 @@ function roteiroView(){
   if(more) h+='<section class="sec"><div class="sec-h"><h2>Também neste dia</h2><span class="tape"></span></div><div class="alsogrid">'+more+'</div></section>';
   return h;
 }
+/* briefing de conteúdo: só para quem está no who (ADM no portal ADM vê) */
+function briefsHtml(d){var B=(d&&d.briefs||[]).filter(function(b){return applies(b.who,ui.me)||(ui.mode==='admin'&&isEditor())});if(!B.length)return '';
+  return '<section class="sec"><div class="sec-h"><h2>Briefing</h2><span class="tape"></span></div>'+B.map(function(b){return '<div class="card brief"><div class="eyebrow">'+esc(b.title||'Briefing de conteúdo')+'</div><div class="card-n" style="white-space:pre-line">'+esc(b.text)+'</div></div>'}).join('')+'</section>'}
 function whoView(w,mine){
   var ids=whoIds(w), me=ui.me, h='<div class="who">';
   if(w==='all'||!w) h+='<span class="pill">Equipe toda</span>';
@@ -734,6 +738,7 @@ function artistasView(L){
     if(MID&&A.jetNotes&&A.jetNotes.length&&f.aircraft) h+='<div class="card" style="margin-top:10px"><div class="eyebrow">Observações do jato</div>'+A.jetNotes.map(function(n){return '<div class="card-n">'+esc(n)+'</div>'}).join('')+'</div>';
     h+='</section>';
   }
+  if(MID)h+=briefsHtml(S.days.filter(function(x){return x.dd===d.dd&&x.mm===d.mm})[0]);
   h+='<!--§hotel-->';
   var o=d.hotel;
   if(o){
@@ -815,7 +820,7 @@ function renderArt(){
   var p=person(ui.me), T=ui.artTab||'dia', L=acc()==='art'?'simple':'full';
   var h=(ui.realMe?'<div class="preview-bar"><span>Visualizando como '+esc(p.name)+'</span><button class="btn" data-act="end-preview">Voltar ao portal</button></div>':'')+'<div class="wrap"><header class="art-head"><div class="row"><img class="art-logo" src="'+LOGO.hg+'" alt="Hugo &amp; Guilherme"><span style="flex:1"></span><button type="button" class="me-chip" style="margin-left:0" data-act="logout" aria-label="Trocar usuário">'+av(p)+esc(p.name)+'</button></div><div class="eyebrow">'+(L==='simple'?'Portal dos artistas':'Portal artístico · completo')+'</div></header>';
   var vis=acc()==='artfull'&&!isAdmin()&&person(ui.me).team!=='seg';
-  if(T==='dia'&&vis&&!ui.artDetail) h+=artVisual();
+  if(T==='dia'&&vis&&!ui.artDetail){h+=artVisual();var ad0=S.artists.days.filter(function(x){return x.id===ui.aday})[0];if(ad0)h+=briefsHtml(S.days.filter(function(x){return x.dd===ad0.dd&&x.mm===ad0.mm})[0])}
   else if(T==='dia') h+=(vis?'<button type="button" class="catback" data-act="art-simple" style="margin-top:10px">‹ Voltar ao resumo visual</button>':'')+artistasView(L);
   else if(T==='semana') h+=artSemana();
   else if(T==='seg'&&(person(ui.me).team==='seg'||person(ui.me).team==='artc'||isAdmin())) h+=segView();
@@ -1401,6 +1406,7 @@ function quickUpdView(){
 function quLabel(c){
   if(c.op==='step'){var f2=quFindStep(c),t=f2&&f2.s,td=f2&&f2.d;if(!t)return 'Item não encontrado (ignorado)';
     var lb=quTeamsLabel(c.teams);return 'Atualizar '+td.dd+'/'+td.mm+' · '+t.time+' '+t.title+': '+(c.time&&c.time!==t.time?'horário '+t.time+' → '+c.time+(c.note?' · ':''):'')+(c.note?(lb?'para '+lb+', ':'')+c.note:'')}
+  if(c.op==='brief') return (c.title||'Briefing')+' ('+c.date+'): '+String(c.text).slice(0,90);
   if(c.op==='notice') return 'Aviso'+(c.level==='urg'?' importante':'')+': '+c.text;
   if(c.op==='day'){var ex=S.days.some(function(d){return d.dd+'/'+d.mm===c.date});var parts=[];
     if(c.steps&&c.steps.length)parts.push(c.steps.length+' horário(s): '+c.steps.slice(0,3).map(function(s){return s.time+' '+s.title}).join(' · ')+(c.steps.length>3?'…':''));
@@ -1431,6 +1437,7 @@ function quRun(){
       var yr=new Date().getFullYear();
       var prompt='Você atualiza o app de logística da turnê Hugo & Guilherme (ano '+yr+'). Leia o MATERIAL e devolva SÓ JSON no formato {"summary":"1 frase em português","changes":[...]}. Cada change é um destes:\n'+
         '{"op":"notice","text":"aviso curto","level":"urg"|"info"}\n'+
+        '{"op":"brief","date":"dd/mm","title":"ex.: Briefing de conteúdo","text":"texto completo, com as quebras de linha","teams":["cont"],"people":["nomes citados"]} para briefing de conteúdo, chamadas, músicas para captar e pedidos de foto/vídeo: NÃO é logística, mas entra no app só para quem precisa (setor Conteúdo, Dandan e assessores dos artistas, mais quem o material citar).\n'+
         '{"op":"day","date":"dd/mm","city":"Cidade","uf":"UF","show":{"name":"","venue":"","showtime":"23h45","soundcheck":""} ou null,"steps":[{"time":"14h00","title":"","note":"","modal":"onibus|voo|jato|van|hotel|palco|aeroporto|chegada|livre","teams":["all"] ou lista de "tec","band","prod","cont","om","seg","artc","trip","bus","people":["nomes citados nominalmente para este transporte"] (opcional),"notPeople":["nomes que o material tira deste transporte"] (opcional)}],"hotel":{"for":"equipe"|"artistico"|"ambos","name":"","address":"","phone":"","maps":"link https do mapa","distance":"hotel x evento","checkin":"","checkout":""} ou null,"rooming":{"for":"equipe"|"artistico","rooms":[{"room":"nº do quarto ou vazio","who":"nomes (só apelido/nome, sem CPF)","type":"tipo"}]} ou null,"notes":["observação"],"bags":["informação de malas, bagagens, instrumentos e materiais"],"camarim":{"local":"onde fica o camarim / EMB-DMB","resp":"responsável do camarim ou do evento","phone":"telefone dele","pedidos":["itens do pedido/rider de camarim"]} ou null}\n'+
         '{"op":"step","date":"dd/mm","id":"id entre colchetes de um item que JÁ EXISTE","time":"novo horário ou vazio","note":"só a informação nova","teams":["all"] ou lista de setores,"people":[] e "notPeople":[] opcionais como acima}\n'+
         'LEITURA INTERNA (obrigatória): antes de criar qualquer horário, compare com DIAS JÁ NO APP. Se o material fala de algo que já existe (o mesmo ônibus, van, voo, jato, show ou saída, mesmo que escrito de outro jeito, ex.: "bus" = ônibus, ou que só mude o horário), use op "step" com o id desse item e NÃO repita o item em "day". Uma instrução para um setor sobre um item existente (ex.: "ligar o ar do bus na saída às 22h30, enviar para os motoristas") é op "step" no item da saída do ônibus, com note "Ligar o ar do bus na saída" e teams ["bus"]. Só crie horário novo em "day" quando não houver item correspondente.\n'+
@@ -1442,7 +1449,7 @@ function quRun(){
       return sample.json(prompt+(imgs.length?'\nO MATERIAL também veio como imagem (páginas anexadas): leia tudo o que está escrito nas imagens com atenção, inclusive datas, horários, locais e endereços.':''),{modelTier:'complex',images:imgs}).then(function(v){
         if(!v||!Array.isArray(v.changes))throw {message:'resposta sem mudanças'};
         v.changes.forEach(function(c){if(c&&c.op==='day'&&!/^\d{1,2}\/\d{1,2}$/.test(String(c.date||''))){var w=weekend().shows,cc=nrm(c.city||''),hit=w.filter(function(d){return cc&&nrm(d.city).indexOf(cc)>=0})[0]||w[0];if(hit){c.date=hit.dd+'/'+hit.mm;c.city=c.city||hit.city}}});
-        v.changes=v.changes.filter(function(c){return c&&(c.op==='notice'&&c.text||c.op==='step'&&c.id&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||''))||c.op==='day'&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||'')))}).slice(0,40);
+        v.changes=v.changes.filter(function(c){return c&&(c.op==='notice'&&c.text||c.op==='brief'&&c.text&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||''))||c.op==='step'&&c.id&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||''))||c.op==='day'&&/^\d{1,2}\/\d{1,2}$/.test(String(c.date||'')))}).slice(0,40);
         QU.plan=v;QU.plan.src=src;QU.busy=false;saveInbox();render();
       });
     });
@@ -1503,6 +1510,11 @@ function quApply(){
   var quBefore=JSON.stringify(S),quLabels=(P.changes||[]).filter(function(c){return !c._off}).map(function(c){try{return quLabel(c)}catch(e){return ''}}).filter(Boolean),quSrc=QU.file?QU.file.name:String(QU.text||P.src||'texto').replace(/\s+/g,' ').slice(0,60);
   (P.changes||[]).forEach(function(c){if(c._off)return;
     if(c.op==='notice'&&UNIF.test(c.text||''))return;
+    if(c.op==='brief'){var bm=/^(\d{1,2})\/(\d{1,2})$/.exec(c.date),bd=S.days.filter(function(x){return +x.dd===+bm[1]&&+x.mm===+bm[2]})[0];if(!bd)return;bd.briefs=bd.briefs||[];
+      var ids=quPeopleIds(c.people),tw=quTeamIds((c.teams&&c.teams.length?c.teams:['cont']).filter(function(t){return t!=='all'})),who=(tw==='all'?[]:(tw.only||[])).concat(ids).concat(['dandan','paulinha','matheusao']).filter(function(x,i,A){return A.indexOf(x)===i&&person(x)});
+      var old=bd.briefs.filter(function(x){return quSim(x.text,c.text)>=0.5})[0];
+      if(old){old.text=String(c.text).slice(0,3000);old.title=c.title||old.title;old.who={only:who};stamp(old)}else{var nb={id:'b'+Date.now().toString(36),title:String(c.title||'Briefing de conteúdo').slice(0,80),text:String(c.text).slice(0,3000),who:{only:who}};stamp(nb);bd.briefs.push(nb)}
+      logH('Adicionou',(c.title||'Briefing')+' '+c.date);n++;return}
     if(c.op==='notice'){var sim=(S.notices||[]).filter(function(x){return quSim(x.text,c.text)>=0.55})[0];if(sim){if(quNorm(sim.text)!==quNorm(c.text)){sim.text=String(c.text).slice(0,300);if(c.level==='urg')sim.level='urg';stamp(sim);logH('Atualizou','Aviso: '+String(c.text).slice(0,80));n++}return}S.notices.unshift({id:'n'+Date.now().toString(36)+n,text:String(c.text).slice(0,300),level:c.level==='urg'?'urg':'info'});stamp(S.notices[0]);logH('Adicionou','Aviso: '+String(c.text).slice(0,80));n++;return}
     if(c.op==='step'){var fs=quFindStep(c),sd=fs&&fs.d,ss=fs&&fs.s;if(!ss)return;
       var mv=c.time&&/\d/.test(c.time)&&c.time!==ss.time,old0=ss.time;if(mv){ss.time=String(c.time);quPropTime(sd,ss,old0)}if(c.note)quAddNote(ss,c.note,c.teams);quPeopleApply(ss,c);stamp(ss);if(mv)quPlace(sd,ss);
