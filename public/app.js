@@ -244,7 +244,9 @@ function noteSplit(n){var m=/^([^:]{2,40}):\s*([\s\S]+)$/.exec(String(n||''));re
 function noteKind(n){var x=noteSplit(n),l=x.l||x.b;if(/^local|endere/i.test(l))return 'local';if(/hotel/i.test(l))return 'hotel';if(/atra[çc]/i.test(l))return 'atr';if(/transporte/i.test(l))return 'transp';if(/contato/i.test(l))return 'contato';if(/cen[áa]rio|backline/i.test(n))return 'cen';return 'other'}
 var NOTE_SEC={tec:['local','transp','contato','cen','other'],band:['local','hotel','atr'],cont:['local','hotel','atr'],seg:['local','hotel','contato'],artc:['local','hotel','atr','contato'],trip:['local','hotel'],bus:['local','hotel','transp'],art:['local','hotel','atr']};
 var NOTE_CONT={tec:/palco|carregador|contratante|produtor/i,seg:/seguran|contratante/i,artc:/camarim|seguran|contratante/i};
-function noteFor(n,ctx){var k=noteKind(n),al=NOTE_SEC[ctx];if(ctx==='prod'||ctx==='om'||ctx==='all')return true;if(!al)al=['local','hotel','atr'];return al.indexOf(k)>=0}
+/* segurança, jato, NOTAM: só para quem tem a logística dos artistas */
+function seesArtLog(){var p=person(ui.me);return !!p&&(isAdmin()||hidAdm(p)||canArtists()||isArtist()||p.team==='seg'||p.team==='artc'||p.team==='trip')}
+function noteFor(n,ctx){if(/seguran|notam|escolta|jato|hangar|pista|aeronave|decolagem/i.test(n)&&!seesArtLog())return false;var k=noteKind(n),al=NOTE_SEC[ctx];if(ctx==='prod'||ctx==='om'||ctx==='all')return true;if(!al)al=['local','hotel','atr'];return al.indexOf(k)>=0}
 function telLinks(t){return t.replace(/\(?0?\d{2,3}\)?\s?9?\d{4}-?\d{4}/g,function(m){return '<a class="tel" href="tel:'+m.replace(/\D/g,'')+'">'+m+'</a>'})}
 function noteHtml(n,ctx){
   var x=noteSplit(n),k=noteKind(n),b=x.b,maps=[],rows=[],sub=[];
@@ -356,12 +358,7 @@ function roteiroView(){
   if(evLeft.length) h+='<div class="events">'+evLeft.map(eventCard).join('')+'</div>';
   else if(!d.events.length) h+='<div class="flag info">'+IC_INFO+'<span>Dia de deslocamento. Sem show neste dia.</span></div>';
   h+='</section>';
-  var notes=(d.dayNotes||[]).slice();
-  var nh=notes.length?notesHtml(notes,noteCtxRoteiro()):'';
-  if(noteCtxRoteiro()!=='art')(d.bags||[]).forEach(function(x){nh+=noteHtml('Bagagens e materiais: '+x.text,'all')});
-  if(nh.replace(/<[^>]*>/g,'').trim())h+='<section class="sec"><div class="sec-h"><h2>Observações do dia</h2><span class="tape"></span></div>'+nh+'</section>';
-
-  h+=briefsHtml(d);
+  /* Roteiro é só o roteiro: observações do dia e briefing ficam no Painel */
   h+='<section class="sec"><div class="sec-h"><h2>Timeline</h2><span class="tape"></span></div>';
   h+='<div class="seg" role="group" aria-label="Filtro"><button type="button" data-act="mine-on" aria-pressed="'+ui.onlyMine+'">Só o meu</button><button type="button" data-act="mine-off" aria-pressed="'+(!ui.onlyMine)+'">Equipe toda</button></div>';
   var shown=[];steps.forEach(function(s,i){if(vis[i])shown.push(i)});
@@ -432,6 +429,10 @@ function painelView(asProd){
   h+='<section class="sec"><div class="sec-h"><h2>Sua função</h2><span class="tape"></span></div><div class="vt"><div class="lb">'+icon('palco')+esc(p.role||team(p).name)+'</div><ul class="cklist">'+du.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div></section>';
   var rem=remindersFor(p,personalNotes);
   h+='<section class="sec"><div class="sec-h"><h2>Lembretes para você</h2><span class="tape"></span></div>'+(rem.length?rem.map(function(r){return '<div class="ncard rem'+(r[0]?' hot':'')+'"><div class="nb">'+(r[0]?'<b>'+esc(r[0])+'</b> ':'')+esc(r[1])+'</div></div>'}).join(''):'<div class="card-n">Nenhum lembrete agora.</div>')+'</section>';
+  var nm0=nextMine(),od=nm0?nm0.d:nextShow().t;
+  if(od){var onh=notesHtml(od.dayNotes||[],noteCtxRoteiro());(od.bags||[]).forEach(function(x){onh+=noteHtml('Bagagens e materiais: '+x.text,'all')});
+    if(onh.replace(/<[^>]*>/g,'').trim())h+='<section class="sec"><div class="sec-h"><h2>Observações · '+od.dd+'/'+od.mm+' '+esc(shortCity(od))+'</h2><span class="tape"></span></div>'+onh+'</section>'}
+  var k0=todayKey();S.days.forEach(function(d){if(dkey(d)>=k0)h+=briefsHtml(d).replace('<h2>Briefing</h2>','<h2>Briefing · '+d.dd+'/'+d.mm+'</h2>')});
   if(isCamarim()) h+=camarimView(true);
   if(p.team==='prod') h+=prodPend();
   if(p.team==='tec')h+=liveBlock(['ponto'],'Ao vivo · ponto');
