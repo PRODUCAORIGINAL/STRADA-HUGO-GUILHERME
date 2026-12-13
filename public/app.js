@@ -787,6 +787,7 @@ function segView0(){
   var h='<nav class="strip" aria-label="Dias">';A.days.forEach(function(x){h+='<button type="button" class="daychip" data-aday="'+x.id+'" aria-pressed="'+(x.id===d.id)+'"><span class="n">'+x.dd+'/'+x.mm+'</span><span class="c">'+esc(x.city)+'</span></button>'});h+='</nav>';
   h+='<section class="dayhero"><div class="eyebrow">Relatório de segurança · '+d.dd+'/'+d.mm+'</div><h1 class="disp">'+esc(d.city)+'<span class="uf">'+esc(d.uf)+'</span></h1>'+(c&&c.src?'<div class="card-n">'+esc(c.src)+'</div>':'')+'</section>';
   var it=function(n,k,v){return '<div class="secitem"><div class="k">'+n+') '+esc(k)+'</div>'+v+'</div>'},tx=function(v){return v?'<div class="v">'+esc(v)+'</div>':'<div class="v">'+ni('a preencher')+'</div>'};
+  if(canSecRead())h+=srView(d);
   h+='<section class="sec"><div class="seclist">';
   var vs=(d.vehicles||[]).slice(0,2).map(function(v,i){return '<div class="card-n">SUV 0'+(i+1)+': '+esc(v.veh)+' · '+esc(v.driver||'?')+(v.plate?' · <span class="pl">'+esc(v.plate)+'</span>':'')+(v.phone?' · <a class="mono" style="color:inherit" href="tel:'+esc(v.phone.replace(/\D/g,''))+'">'+esc(v.phone)+'</a>':'')+'</div>'}).join('');
   h+=it(1,'Reconhecimento',tx(c&&c.recon)+(c&&c.reconObs?'<div class="card-n">'+esc(c.reconObs)+'</div>':'')+vs);
@@ -1551,7 +1552,7 @@ function quApply(){
   var dup=quDedupeAll();
   S.updatedAt=new Date().toISOString();ui.dirty=true;QU.plan=null;QU.text='';QU.file=null;QU.more=[];QU.msg=n+' mudança(s) aplicada(s) e publicada(s) para todos.'+(dup?' '+dup+' item(ns) repetido(s) juntado(s).':'');render();if(n||dup)publish();
 }
-app.addEventListener('click',function(e){var t=e.target.closest('[data-qu]');if(!t||!isAdmin())return;var a=t.dataset.qu;
+app.addEventListener('click',function(e){var t=e.target.closest('[data-qu]');if(!t||!isEditor())return;var a=t.dataset.qu;
   if(a==='dedupe'){var k=quDedupeAll();QU.msg=k?k+' item(ns) repetido(s) juntado(s) e publicado(s) para todos.':'Nenhum horário repetido encontrado.';render();if(k)publish();return}
   if(a==='undo'){if(!t.dataset.ok){t.dataset.ok='1';t.textContent='Confirmar?';return}quUndo(t.dataset.id);return}
   if(a==='go')quRun();else if(a==='cancel'){QU.plan=null;render()}else if(a==='apply')quApply()});
@@ -1622,6 +1623,54 @@ function reconSweep(){if(!liveDb||!isAdmin())return;ui.recon.forEach(function(x)
   Promise.resolve(rmAsset()).then(function(){return liveDb.collection('recon').doc(x.id).delete()}).catch(function(){delete reconGone[x.id]})})}
 function canRecon(){var p=person(ui.me),r=ui.realMe?person(ui.realMe):null;return !!p&&(p.team==='seg'||p.admin||hidAdm(p)||!!(r&&(r.admin||hidAdm(r))&&p.team==='seg'))}
 function reconSrc(x){return x.url&&/^(https:\/\/|\/_blob\/)/.test(x.url)?x.url:(x.asset?'/_blob/'+x.asset:'')}
+/* ---------- Segurança: relatório por texto/fotos, a leitura distribui nos campos ---------- */
+var SR={busy:false,msg:'',plan:null,file:null,more:[],text:'',day:null};
+function canSecRead(){var p=person(ui.me);return !ui.realMe&&!!p&&isEditor()&&(isAdmin()||p.team==='seg')}
+function srView(d){
+  var h='<section class="ablock qu" style="margin-top:14px"><div class="ablock-h"><h2>Enviar relatório</h2><span class="sp"></span></div>';
+  if(SR.plan&&SR.day===d.id){h+='<div class="card-n" style="margin-bottom:8px">Confira o que vai entrar no relatório de '+d.dd+'/'+d.mm+':</div>';
+    var L=srLabels(SR.plan);h+=L.length?'<ul class="cklist">'+L.map(function(x){return '<li><b>'+esc(x[0])+':</b> '+esc(x[1])+'</li>'}).join('')+'</ul>':'<div class="card-n">Nada de segurança encontrado no material.</div>';
+    h+='<div class="sheet-actions" style="margin-top:10px"><button type="button" class="btn" data-sr="cancel">Cancelar</button>'+(L.length?'<button type="button" class="btn primary" data-sr="apply">Aplicar e publicar</button>':'')+'</div>';return h+'</section>'}
+  h+='<div class="card-n" style="margin-bottom:8px">Cole o relatório ou mande prints e fotos. O app separa sozinho: reconhecimento, carros, escolta, trajetos, hospital, delegacia, camarim, clima e localizações.</div>';
+  h+='<textarea id="sr-text" placeholder="Ex.: Reconhecimento ok. SUV 01 Hilux preta ABC1D23, motorista João (61) 99999-0000. Hospital mais próximo: ...">'+esc(SR.text)+'</textarea>';
+  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(SR.file?(SR.more.length?(SR.more.length+1)+' fotos':esc(SR.file.name.slice(0,28))):'Anexar fotos ou PDF')+'<input type="file" id="sr-file" accept="application/pdf,.pdf,image/*,text/plain,.txt" multiple hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-sr="go"'+(SR.busy?' disabled':'')+'>'+(SR.busy?'Lendo…':'Ler e distribuir')+'</button></div>';
+  if(SR.msg)h+='<div class="card-n" style="margin-top:8px">'+esc(SR.msg)+'</div>';
+  h+='<div class="card-n" style="margin-top:6px">As fotos e vídeos do local continuam no álbum logo abaixo.</div>';
+  return h+'</section>'}
+function srLabels(v){var o=[],j=function(a){return (a||[]).join(' · ')};
+  if(v.recon)o.push(['Reconhecimento',v.recon]);if(v.reconObs)o.push(['Obs. do reconhecimento',v.reconObs]);
+  (v.vehicles||[]).forEach(function(x,i){o.push(['SUV 0'+(i+1),[x.veh,x.driver,x.plate,x.phone].filter(Boolean).join(' · ')])});
+  if(v.escolta)o.push(['Escolta',v.escolta]);if(v.trajetos&&v.trajetos.length)o.push(['Trajetos',j(v.trajetos)]);
+  if(v.camarim)o.push(['EMB/DMB camarim',v.camarim]);if(v.local)o.push(['Local',v.local]);if(v.clima)o.push(['Clima',v.clima]);
+  (v.saude||[]).forEach(function(x){o.push([x.tipo==='policia'?'Polícia':'Hospital',[x.nome,x.dist,x.maps].filter(Boolean).join(' · ')])});
+  (v.locs||[]).forEach(function(x){o.push(['Localização',x.nome+' · '+x.maps])});
+  if(v.extra&&v.extra.length)o.push(['Avisos do dia',j(v.extra)]);return o}
+function srRun(d){var ta=document.getElementById('sr-text');SR.text=ta?ta.value:SR.text;
+  if(!SR.text.trim()&&!SR.file){SR.msg='Cole um texto ou anexe fotos.';render();return}
+  SR.busy=true;SR.msg='';SR.day=d.id;render();
+  var isPdf=SR.file&&(/pdf$/i.test(SR.file.type)||/\.pdf$/i.test(SR.file.name)),isImg=SR.file&&/^image\//.test(SR.file.type||''),imgs=[];
+  var gt=SR.file?(isPdf?pdfText(SR.file).then(function(t){if(String(t||'').replace(/\s+/g,' ').trim().length>=250)return t;return pdfImages(SR.file,4).then(function(a){imgs=a;return t},function(){return t})}):isImg?Promise.all([SR.file].concat(SR.more).slice(0,4).map(fileImage)).then(function(L){imgs=[].concat.apply([],L).slice(0,4);return ''}):SR.file.text()):Promise.resolve('');
+  gt.then(function(ft){var src=quRedact((SR.text.trim()+'\n\n'+(ft||'')).trim()).slice(0,20000);if(!src&&imgs.length)src='[relatório em imagem]';
+    return (window.claude&&window.claude.use?window.claude.use('sample'):Promise.resolve(null)).then(function(sample){
+      if(!sample){SR.busy=false;SR.msg='O leitor automático não está disponível nesta tela.';render();return}
+      var c=d.sec||{},prompt='Você organiza o relatório de SEGURANÇA da turnê Hugo & Guilherme para o show de '+d.dd+'/'+d.mm+' em '+d.city+'. Leia o MATERIAL (texto e imagens) e devolva SÓ um JSON com os campos que o material traz (omita os que não traz):\n'+
+        '{"recon":"resumo do reconhecimento do local","reconObs":"observação do reconhecimento (ex.: quartos sem acesso)","vehicles":[{"veh":"modelo/cor","driver":"motorista","plate":"placa","phone":"telefone"}],"escolta":"sim/não e detalhes","trajetos":["Hotel X x evento: 6,4 km / 13 min"],"camarim":"embarque/desembarque no camarim","local":"endereço ou ponto de encontro no evento","clima":"previsão no horário do show","saude":[{"tipo":"hospital|policia","nome":"nome e endereço","dist":"5,6 km / 9 min","maps":"link https do Maps, se houver"}],"locs":[{"nome":"o que é","maps":"link https"}],"extra":["outro aviso de segurança curto"]}\n'+
+        'Regras: use só o que está escrito, nunca invente; hospital, UPA e pronto-socorro = tipo hospital; delegacia, polícia, batalhão = tipo policia; links só se aparecerem no material; sem CPF nem data de nascimento.\n\nJÁ NO RELATÓRIO: '+JSON.stringify({recon:c.recon,escolta:c.escolta,trajetos:c.trajetos,clima:c.clima,safety:d.safety,vehicles:d.vehicles}).slice(0,3000)+'\n\nMATERIAL:\n'+src;
+      return sample.json(prompt+(imgs.length?'\nO MATERIAL também veio como imagem: leia tudo o que está escrito, inclusive placas, telefones e distâncias.':''),{modelTier:'complex',images:imgs}).then(function(v){
+        if(!v||typeof v!=='object')throw {message:'resposta vazia'};v.src=src.slice(0,200);SR.plan=v;SR.busy=false;render()})})
+  }).catch(function(e){SR.busy=false;SR.msg='Não consegui ler: '+(e&&e.message||e)+'. Tente de novo ou mande em texto.';render()})}
+function srApply(d){var v=SR.plan;if(!v)return;var c=d.sec=d.sec||{},st=function(k){if(v[k]&&String(v[k]).trim())c[k]=quRedact(String(v[k]))},ok=function(u){return /^https:\/\//.test(String(u||''))?String(u):''};
+  ['recon','reconObs','escolta','camarim','local','clima'].forEach(st);
+  if(v.trajetos&&v.trajetos.length)c.trajetos=v.trajetos.map(String).slice(0,8);
+  if(v.extra&&v.extra.length){c.extra=c.extra||[];v.extra.forEach(function(x){x=String(x);if(!c.extra.some(function(o){return quSim(o,x)>=0.5}))c.extra.push(x)})}
+  if(v.locs&&v.locs.length){c.locs=c.locs||[];v.locs.forEach(function(x){var u=ok(x.maps);if(!u||!x.nome)return;var i=-1;c.locs.forEach(function(o,j){if(quSim(o[0],x.nome)>=0.5)i=j});if(i>=0)c.locs[i]=[String(x.nome),u];else c.locs.push([String(x.nome),u])})}
+  if(v.saude&&v.saude.length){d.safety=d.safety||[];v.saude.forEach(function(x){if(!x.nome)return;var nm=(x.tipo==='policia'?'Polícia: ':'Hospital: ')+String(x.nome),it=[nm,String(x.dist||'Maps'),ok(x.maps)||'https://www.google.com/maps/search/'+encodeURIComponent(String(x.nome))];var i=-1;d.safety.forEach(function(o,j){if(quSim(o[0],nm)>=0.5)i=j});if(i>=0)d.safety[i]=it;else d.safety.push(it)})}
+  if(v.vehicles&&v.vehicles.length)d.vehicles=v.vehicles.slice(0,4).map(function(x,i){var o=(d.vehicles||[])[i]||{};return {veh:String(x.veh||o.veh||''),driver:String(x.driver||o.driver||''),plate:String(x.plate||o.plate||''),phone:String(x.phone||o.phone||'')}});
+  stamp(c);logH('Atualizou','Relatório de segurança '+d.dd+'/'+d.mm+' (pelo texto/fotos enviados)',d.dd+'/'+d.mm);
+  S.updatedAt=new Date().toISOString();ui.dirty=true;SR.plan=null;SR.text='';SR.file=null;SR.more=[];SR.msg='Relatório atualizado e publicado.';render();publish()}
+app.addEventListener('click',function(e){var t=e.target.closest('[data-sr]');if(!t||!canSecRead())return;var d=S.artists.days.filter(function(x){return x.id===(t.dataset.sr==='go'?ui.aday:SR.day)})[0];if(!d)return;var a=t.dataset.sr;
+  if(a==='go')srRun(d);else if(a==='cancel'){SR.plan=null;render()}else if(a==='apply')srApply(d)});
+app.addEventListener('change',function(e){if(e.target.id!=='sr-file')return;var ta=document.getElementById('sr-text');if(ta)SR.text=ta.value;var fl=[].slice.call(e.target.files||[]);SR.file=fl[0]||null;SR.more=SR.file&&/^image\//.test(SR.file.type||'')?fl.slice(1).filter(function(f){return /^image\//.test(f.type||'')}).slice(0,3):[];SR.msg=fl.length>4?'O leitor lê até 4 fotos por vez.':'';render()});
 function reconAlbum(d){var ph=ui.recon.filter(function(x){return x.day===d.id&&reconSrc(x)&&!reconOld(x)}),up=canRecon()&&liveDb&&reconAssets;
   if(!ph.length&&!up&&!liveDb)return '';
   var h='<div class="vt"><div class="lb">'+icon('palco')+'Reconhecimento em fotos e vídeos'+(ph.length?' · '+ph.length:'')+'</div>';
