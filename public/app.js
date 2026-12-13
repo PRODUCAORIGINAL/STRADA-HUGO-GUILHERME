@@ -125,7 +125,21 @@ function syncRide(d){if(!d.steps.length||!S.people)return;
     var pax=S.people.filter(function(p){return p.team!=='art'&&applies(j.f.who,p.id)}).map(function(p){return p.id});if(!pax.length)return;
     var r={id:'sride'+String(j.f.id).replace(/[^a-z0-9]/gi,''),link:key,modal:'van',time:rideLand(d,j.f),title:'Carro com os artistas: hangar → evento',note:'Quem vai no jato segue com os artistas até o evento e não pega as vans.',who:{only:pax}};
     quPlace(d,r)})}
-function syncAll(){noUniform();(S.days||[]).forEach(function(d){syncDay(d);syncRide(d)})}
+function syncAll(){noUniform();(S.days||[]).forEach(function(d){syncDay(d);syncRide(d)});try{syncJet()}catch(e){}}
+/* jato no roteiro da equipe (etapas "jato") -> voo dos artistas e da tripulação no mesmo dia, sem precisar cadastrar de novo */
+function jetLegOf(st){var t=String(st.title||'').replace(/^(decolagem|voo|jato)\s*(do|de)?\s*(jato)?\s*/i,''),m=/(.+?)\s*(?:→|->|x)\s*(.+)/.exec(t),n=String(st.note||'');
+  var dur=(/tempo de voo:?\s*([^.·]+)/i.exec(n)||[])[1]||'',hg=(/(hangar[^.·]*)/i.exec(n)||[])[1]||'',nt=(/(notam[^·]*)/i.exec(n)||[])[1]||'';
+  return {from:m?m[1].trim():t,to:m?m[2].trim():'',dep:st.time||'',arr:'',dur:dur.trim(),hangar:hg.trim(),note:nt.trim(),who:st.who}}
+function syncJet(){var A=(S.artists&&S.artists.days)||[],sh=showsSorted();
+  sh.forEach(function(d,i){var ad=A.filter(function(x){return x.dd===d.dd&&x.mm===d.mm})[0];if(!ad)return;
+    var nx=sh[i+1],k=dkey(d),kn=nx?dkey(nx):99999;
+    var ida=d.steps.filter(function(s){return s.modal==='jato'}),volta=[];
+    S.days.forEach(function(x){var kx=dkey(x);if(kx>k&&kx<kn&&!isShowDay(x))x.steps.forEach(function(s){if(s.modal==='jato')volta.push(s)})});
+    var pax=function(L){var ids=[];L.forEach(function(s){if(s.who&&s.who.only)s.who.only.forEach(function(i){if(ids.indexOf(i)<0)ids.push(i)})});return ids.map(function(i){var p=person(i);return p?p.name:i}).filter(function(n){return !/piloto/i.test(n)}).join(', ')};
+    if(ida.length&&(!ad.flight||ad.flight._auto)){var L=ida.map(jetLegOf),f0=L[0];var nf={_auto:true,kind:'jato',label:'Jato H&G',from:f0.from,to:L[L.length-1].to,fromCode:f0.from,toCode:L[L.length-1].to,dep:f0.dep,arr:'',duration:f0.dur,airport:null,hangar:f0.hangar||null,note:L.map(function(x){return x.note}).filter(Boolean).join(' · ')||null,aircraft:'Citation Bravo · PS-HEG'};if(L.length>1)nf.legs=L.map(function(x){return {from:x.from,to:x.to,dep:x.dep,arr:'',dur:x.dur}});
+      if(JSON.stringify(nf)!==JSON.stringify(ad.flight))ad.flight=nf;if(!ad.pax||ad._paxAuto){var px=pax(ida.concat(volta));if(px&&px!==ad.pax){ad.pax=px;ad._paxAuto=true}}}
+    if(volta.length&&(!ad.after||ad.after._auto)){var v=jetLegOf(volta[0]);var na={_auto:true,modal:'jato',title:'Pós-show: jato '+v.from+' → '+v.to,from:v.from,to:v.to,dep:v.dep,arr:'',time:v.dur||null,note:v.note||null,hangar:v.hangar||null,vehicle:'Jato'};if(JSON.stringify(na)!==JSON.stringify(ad.after))ad.after=na}
+  })}
 var stripSeen={};
 function centerStrips(){[].forEach.call(document.querySelectorAll('nav.strip'),function(nv){var b=nv.querySelector('[aria-pressed="true"]');if(!b)return;var key=(nv.getAttribute('aria-label')||'')+'|'+(ui.mode||'')+'|'+(ui.tab||'')+'|'+(ui.artTab||''),id=b.dataset.day||b.dataset.aday||'';if(stripSeen[key]===id&&nv.scrollLeft)return;stripSeen[key]=id;nv.scrollLeft=Math.max(0,b.offsetLeft-nv.offsetLeft-(nv.clientWidth-b.offsetWidth)/2)})}
 function render(){syncAll();render0();liveAfter();try{centerStrips();editBtnMount()}catch(e){}}
@@ -481,12 +495,16 @@ function myDayHtml(d){
     h+='</div>';
     return h;
 }
-function dkey(d){return +d.mm*100+ +d.dd}
-function todayKey(){var n=new Date();return (n.getMonth()+1)*100+n.getDate()}
+/* temporada jul→jun: janeiro vem depois de dezembro */
+function mmKey(m){m=+m;return (m<7?m+12:m)*100}
+function dkey(d){return mmKey(d.mm)+ +d.dd}
+/* dia operacional: até as 6h da manhã ainda vale o dia anterior (show de madrugada) */
+function todayKey(){var n=new Date();if(n.getHours()<6)n=new Date(n.getTime()-6*3600e3);return mmKey(n.getMonth()+1)+n.getDate()}
 function isShowDay(d){return d.events.some(function(e){return e.type==='show'})}
 function nextShow(){var k=todayKey(),sh=S.days.filter(isShowDay);var t=sh.filter(function(d){return dkey(d)>=k})[0]||sh[sh.length-1]||S.days[0];var i=sh.indexOf(t),prev=i>0?dkey(sh[i-1]):0;return {t:t,days:S.days.filter(function(d){return dkey(d)>prev&&dkey(d)<=dkey(t)&&(dkey(d)>=k||d===t)})}}
 var WD=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
-function dateInfo(d){var y=new Date().getFullYear(),dt=new Date(y,+d.mm-1,+d.dd),n=new Date(),t0=new Date(n.getFullYear(),n.getMonth(),n.getDate()),df=Math.round((dt-t0)/864e5);return {wd:WD[dt.getDay()],diff:df,txt:df===0?'Hoje':df===1?'Amanhã':df>1?'Em '+df+' dias':'Já passou'}}
+function dYear(mm){var n=new Date(),y=n.getFullYear(),cm=n.getMonth()+1;mm=+mm;if(mm<7&&cm>=7)return y+1;if(mm>=7&&cm<7)return y-1;return y}
+function dateInfo(d){var y=dYear(d.mm),dt=new Date(y,+d.mm-1,+d.dd),n=new Date();if(n.getHours()<6)n=new Date(n.getTime()-6*3600e3);var t0=new Date(n.getFullYear(),n.getMonth(),n.getDate()),df=Math.round((dt-t0)/864e5);return {wd:WD[dt.getDay()],diff:df,txt:df===0?'Hoje':df===1?'Amanhã':df>1?'Em '+df+' dias':'Já passou'}}
 function agoTxt(iso){var t=Date.parse(iso);if(!t)return '';var m=Math.round((Date.now()-t)/60000);if(m<1)return 'agora';if(m<60)return 'há '+m+' min';var h=Math.round(m/60);if(h<24)return 'há '+h+' h';var d=Math.round(h/24);return d===1?'ontem':'há '+d+' dias'}
 function recentUpd(n){var me=person(ui.me)||{},hs=(S.history||[]).filter(function(x){return x&&x.at&&!/^(Publicou)$/.test(x.action||'')}).map(function(x){return {at:x.at,by:x.by,t:(x.action||'')+(x.what?': '+x.what:''),dd:x.dd||'',live:false}});
   var lv=liveVisible().map(function(x){return {at:x.at,by:x.byName||'Ao vivo',t:(x.time?x.time+' · ':'')+x.text,dd:x.day||'',live:true}});
@@ -1131,7 +1149,7 @@ function saveSheet(form){
     var x=s.id?d:{id:uid('d'),events:[],steps:[],flights:[],buses:[],vans:[],vansNote:null,hotel:null,rooming:[]};
     x.dd=('0'+g('dd')).slice(-2);x.mm=('0'+g('mm')).slice(-2);x.city=g('city');x.uf=g('uf');x.dayNotes=splitLines(g('dayNotes'));var cm={resp:g('cresp'),phone:g('cphone'),local:g('cloc'),pedidos:splitLines(g('cped'))};x.camarim=(cm.resp||cm.phone||cm.local||cm.pedidos.length)?cm:null;
     if(!s.id){S.days.push(x);ui.day=x.id}
-    S.days.sort(function(a,b){return (+a.mm*100+ +a.dd)-(+b.mm*100+ +b.dd)});S.updatedAt=new Date().toISOString();ui.dirty=true;
+    S.days.sort(function(a,b){return dkey(a)-dkey(b)});S.updatedAt=new Date().toISOString();ui.dirty=true;
   } else if(s.kind==='event'){
     var e=s.id!=null?d.events[+s.id]:{};['type','name','venue','soundcheck','showtime','duration'].forEach(function(k){e[k]=g(k)||null});stamp(e);if(s.id==null)d.events.push(e);
   } else if(s.kind==='flight'){
@@ -1377,6 +1395,9 @@ function busLegs(){
   var L=[];S.days.forEach(function(d){
     if(d.gyn&&d.gyn.to){var gs=[];S.days.forEach(function(z){(z.buses||[]).forEach(function(b){if(b.to===d.gyn.to&&/goi/i.test(b.from)&&b.stops)gs=b.stops})});L.push({d:d,from:'Goiânia, GO',to:d.gyn.to,dep:d.gyn.dep,eta:d.gyn.eta,dist:d.gyn.dist,dur:d.gyn.dur,note:d.gyn.note,link:d.gyn.link,label:'Bus H&G',stops:gs})}
     (d.buses||[]).forEach(function(b){if(/goi[aâ]nia/i.test(b.from||'')&&!/aeroporto|show/i.test(b.from||'')&&S.days.some(function(z){return z.gyn&&z.gyn.to&&nrm(z.gyn.to)===nrm(b.to)}))return;if(/h&g|heg|bus/i.test(b.label||'')&&!/fretado/i.test(b.label||''))L.push({d:d,from:b.from,to:b.to,dep:b.dep,eta:b.eta,dist:b.dist,dur:b.dur,note:b.note,link:b.link,label:b.label,stops:b.stops||[]})})});
+  /* sem trecho cadastrado: usa as etapas de ônibus do roteiro do dia (o que o leitor sobe) */
+  S.days.forEach(function(d){if((d.buses||[]).length||(d.gyn&&d.gyn.to))return;d.steps.forEach(function(st){if(st.modal!=='onibus')return;var t=String(st.title||''),m=/(.+?)\s*(?:→|->)\s*(.+)/.exec(t),fr=(m?m[1]:t).replace(/^(sa[ií]da|partida|[ôo]nibus|bus)\s*(do|da|de)?\s*(ônibus|bus)?\s*(do|da|de)?\s*/i,'').trim(),to=m?m[2].trim():(d.city+(d.uf?', '+d.uf:''));if(/goian[aã]o/i.test(fr)&&!/goi[aâ]nia/i.test(fr))fr+=', Goiânia - GO';L.push({d:d,from:fr||'n/i',to:to,dep:st.time,eta:null,dist:null,dur:null,note:st.note||null,link:null,label:'Bus H&G',stops:[]})})});
+  L.sort(function(a,b){return dkey(a.d)-dkey(b.d)});
   return L;
 }
 function wazeLive(to){var B=cityLL(to);if(!B)return '';return '<div class="fbox" data-title="Waze ao vivo" data-src="https://embed.waze.com/iframe?zoom=9&lat='+B.ll[0]+'&lon='+B.ll[1]+'&ct=livemap"><div class="fb card-n">O mapa ao vivo do Waze não abre aqui dentro. Use os botões abaixo para ver acidentes, desvios e trânsito.</div></div>'}
@@ -1798,7 +1819,7 @@ function camarimView(embed){var w=weekend(),k=todayKey(),nx=S.days.filter(functi
     (miss.length?'<div class="flag info" style="margin-top:12px">'+IC_INFO+'<span>Falta a produção mandar: '+miss.join(', ')+'. Quando chegar (PDF, texto ou ADM), aparece aqui.</span></div>':'')+'</div>'});
   setTimeout(wxFill,0);return h}
 var WX={};
-function wxFill(){[].forEach.call(document.querySelectorAll('[data-wx]'),function(el){var ll=el.dataset.wx,dd=el.dataset.wxd;if(!ll)return;var y=new Date().getFullYear(),day=y+'-'+dd;
+function wxFill(){[].forEach.call(document.querySelectorAll('[data-wx]'),function(el){var ll=el.dataset.wx,dd=el.dataset.wxd;if(!ll)return;var y=dYear(String(dd).split('-')[0]),day=y+'-'+dd;
   var show=function(r){if(!r||!r.daily||!r.daily.time){el.textContent='Previsão indisponível aqui. Veja no celular pelo app de tempo.';return}var i=r.daily.time.indexOf(day);if(i<0){el.textContent='Previsão para '+dd.split('-').reverse().join('/')+' ainda não saiu (só 16 dias à frente).';return}
     el.innerHTML='<b style="color:var(--ink)">Previsão: máx '+Math.round(r.daily.temperature_2m_max[i])+'° · mín '+Math.round(r.daily.temperature_2m_min[i])+'° · chuva '+(r.daily.precipitation_probability_max[i]==null?'n/i':r.daily.precipitation_probability_max[i]+'%')+'</b> (Open-Meteo)'};
   if(WX[ll]){show(WX[ll]);return}
