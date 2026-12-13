@@ -1,7 +1,7 @@
 
 (function(){
 "use strict";
-try{var CSSV='28';if(getComputedStyle(document.documentElement).getPropertyValue('--cssv').trim()!==CSSV&&sessionStorage.getItem('strada:cssr')!==CSSV){sessionStorage.setItem('strada:cssr',CSSV);location.reload();return}}catch(e){}
+try{var CSSV='29';if(getComputedStyle(document.documentElement).getPropertyValue('--cssv').trim()!==CSSV&&sessionStorage.getItem('strada:cssr')!==CSSV){sessionStorage.setItem('strada:cssr',CSSV);location.reload();return}}catch(e){}
 var S = JSON.parse(document.getElementById('state').textContent);
 var LS = {get:function(k){try{return JSON.parse(localStorage.getItem('strada:'+k))}catch(e){return null}},set:function(k,v){try{localStorage.setItem('strada:'+k,JSON.stringify(v))}catch(e){}}};
 var ui = {mode: LS.get('mode')||'team', admTab:'geral', realMe:null, me: LS.get('me'), tab: LS.get('tab')||'inicio', day: null, onlyMine: LS.get('onlyMine')!==false, dirty:false, sheet:null, loginPick:null, loginErr:'', toast:''};
@@ -777,7 +777,7 @@ function artistasView(L){
   if(FULL&&RL.length){h+='<section class="sec"><div class="sec-h"><h2>Como foi</h2><span class="tape"></span></div><div class="card">'+RL.map(function(r){return '<div class="card-n mono">'+esc(r)+'</div>'}).join('')+'</div><div class="note">Horários reais do grupo Artístico e do painel Ao vivo.</div></section>'}
   if(MID){var pr=h.split(/<!--§(\w+)-->/),mp={},out=pr[0];for(var i=1;i<pr.length;i+=2)mp[pr[i]]=(mp[pr[i]]||'')+pr[i+1];
     ['resumo','jet','desloc','veh','horarios','volta','timeline','hotel','atencao','tech','safety','real'].forEach(function(k){out+=mp[k]||''});h=out}
-  if(person(ui.me).team==='seg'&&L==='full')h+='<div class="vgrid" data-artv>'+reconAlbum(d)+'</div>';
+  if(person(ui.me).team==='seg'&&L==='full')h+=(canSecRead()?srView(d):'')+'<div class="vgrid" data-artv>'+reconAlbum(d)+'</div>';
   return h.replace(/<!--§\w+-->/g,'');
 }
 function segView(){return '<div style="--tape:var(--t-seg)">'+segView0()+'</div>'}
@@ -790,8 +790,8 @@ function segView0(){
   if(canSecRead())h+=srView(d);
   var P=(c&&c.pontos)||{},pts=function(k){return (P[k]||[]).map(function(x){return '<div class="v">'+esc(x)+'</div>'}).join('')},n0=0;
   var item=function(lbl,body,topic){n0++;var ph=secPhotos(d,topic),ad='';
-    if(canSecRead()&&SR.topic===topic&&SR.tday===d.id)ad='<div class="srbox">'+srCompose(d)+'</div>';
-    else if(canSecRead()||canRecon()&&liveDb&&reconAssets)ad='<button type="button" class="link sradd" data-srtopic="'+topic+'">+ Adicionar '+esc(SR_ADD[topic]||lbl.toLowerCase())+'</button>';
+    if(canSecRead()&&SR.topic===topic&&SR.tday===d.id)ad='<div class="srbox"><label class="card-n" for="sr-edit">Editar (uma informação por linha)</label><textarea id="sr-edit">'+esc(srGet(d,topic).join('\n'))+'</textarea><div class="sheet-actions" style="margin-top:8px"><button type="button" class="btn" data-sr="untopic">Fechar</button><button type="button" class="btn primary" data-sr="save">Salvar</button></div><div class="card-n" style="margin:12px 0 6px">Ou mande texto, PDF ou print para o app ler:</div>'+srCompose(d)+'</div>';
+    else if(canSecRead()||canRecon()&&liveDb&&reconAssets)ad='<button type="button" class="link sradd" data-srtopic="'+topic+'">'+(canSecRead()?'Editar ou adicionar':'+ Adicionar foto ou vídeo')+'</button>';
     return '<div class="secitem"><div class="k">'+n0+') '+esc(lbl)+'</div>'+body+ph+ad+'</div>'};
   h+='<section class="sec"><div class="seclist">';
   h+=item('Reconhecimento',((c&&c.recon)||P.reconhecimento&&P.reconhecimento.length?(c&&c.recon?'<div class="v">'+esc(c.recon)+'</div>':''):tx(null))+(c&&c.reconObs?'<div class="card-n">'+esc(c.reconObs)+'</div>':'')+pts('reconhecimento'),'reconhecimento');
@@ -1649,12 +1649,28 @@ function srCompose(d){var h='',up=canRecon()&&liveDb&&reconAssets,tp=SR.topic&&S
   if(SR.plan&&SR.day===d.id&&(SR.ptopic||null)===tp){h+='<div class="card-n" style="margin-bottom:8px">Confira o que vai entrar no relatório de '+d.dd+'/'+d.mm+':</div>';
     var L=srLabels(SR.plan);h+=L.length?'<ul class="cklist">'+L.map(function(x){return '<li><b>'+esc(x[0])+':</b> '+esc(x[1])+'</li>'}).join('')+'</ul>':'<div class="card-n">Nada de segurança encontrado no material.</div>';
     h+='<div class="sheet-actions" style="margin-top:10px"><button type="button" class="btn" data-sr="cancel">Cancelar</button>'+(L.length?'<button type="button" class="btn primary" data-sr="apply">Aplicar e publicar</button>':'')+'</div>';return h}
-  h+='<div class="card-n" style="margin-bottom:8px">'+(tp?'Cole o texto ou mande prints, fotos ou PDF sobre <b>'+esc(RCATK[tp])+'</b>. Vai tudo para este tópico.':'Cole o relatório ou mande prints, fotos ou PDF. O app separa sozinho em cada tópico abaixo.')+'</div>';
+  h+='<div class="card-n" style="margin-bottom:8px">'+(tp?'Vai tudo para <b>'+esc(RCATK[tp])+'</b>.':'Cole o texto ou anexe o PDF (ou prints) do relatório. O app lê e separa sozinho em cada tópico da aba Segurança.')+'</div>';
   h+='<textarea id="sr-text" placeholder="Ex.: Reconhecimento ok. SUV 01 Hilux preta ABC1D23, motorista João (61) 99999-0000. Hospital mais próximo: ...">'+esc(SR.text)+'</textarea>';
-  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(SR.file?(SR.more.length?(SR.more.length+1)+' fotos':esc(SR.file.name.slice(0,28))):'Anexar fotos ou PDF')+'<input type="file" id="sr-file" accept="application/pdf,.pdf,image/*,text/plain,.txt" multiple hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-sr="go"'+(SR.busy?' disabled':'')+'>'+(SR.busy?'Lendo…':'Ler e distribuir')+'</button></div>';
+  h+='<div class="pinrow" style="margin-top:8px;align-items:center"><label class="btn" style="cursor:pointer">'+(SR.file?(SR.more.length?(SR.more.length+1)+' fotos':esc(SR.file.name.slice(0,28))):'Anexar PDF, prints ou .txt')+'<input type="file" id="sr-file" accept="application/pdf,.pdf,image/*,text/plain,.txt" multiple hidden></label><span style="flex:1"></span><button type="button" class="btn primary" data-day="'+d.id+'" data-sr="go"'+(SR.busy?' disabled':'')+'>'+(SR.busy?'Lendo…':'Ler e distribuir')+'</button></div>';
   if(SR.msg)h+='<div class="card-n" style="margin-top:8px">'+esc(SR.msg)+'</div>';
   if(up)h+='<div class="btnrow recbtns" style="margin-top:8px"><label class="btn">Só subir foto<input type="file" accept="image/*" multiple data-reconup="'+d.id+'" data-reccat="'+(tp||'reconhecimento')+'" style="display:none"></label><label class="btn">Gravar vídeo<input type="file" accept="video/*" capture="environment" data-reconup="'+d.id+'" data-reccat="'+(tp||'reconhecimento')+'" style="display:none"></label>'+(tp?'<button type="button" class="btn" data-sr="untopic">Fechar</button>':'')+'</div><div class="card-n" id="recon-st"></div>';
   return h}
+function srGet(d,k){var c=d.sec||{},P=c.pontos||{},isPol=function(x){return /^pol[ií]cia:|delegac|pol[ií]cia|batalh|\bdp\b|pm\b/i.test(x[0])},A=function(L){return (L||[]).filter(Boolean).map(String)};
+  if(k==='reconhecimento')return A([c.recon,c.reconObs].concat(P.reconhecimento||[]));
+  if(k==='veiculos')return (d.vehicles||[]).map(function(v){return [v.veh,v.driver,v.plate,v.phone].map(function(x){return x||''}).join(' · ')});
+  if(k==='escolta')return A([c.escolta]);if(k==='clima')return A([c.clima]);if(k==='trajetos')return A(c.trajetos);
+  if(k==='camarim')return A([c.camarim,c.local].concat(P.camarim||[]));
+  if(k==='hospital'||k==='delegacia')return (d.safety||[]).filter(function(x){return k==='delegacia'?isPol(x):!isPol(x)}).map(function(x){return [String(x[0]).replace(/^(Hospital|Pol[ií]cia): /,''),x[1]||'',x[2]||''].join(' · ')});
+  return A(P[k])}
+function srSave(d,k){var ta=document.getElementById('sr-edit');if(!ta||!k)return;var L=ta.value.split('\n').map(function(x){return quRedact(x.trim())}).filter(Boolean),c=d.sec=d.sec||{};c.pontos=c.pontos||{};
+  var isPol=function(x){return /^pol[ií]cia:|delegac|pol[ií]cia|batalh|\bdp\b|pm\b/i.test(x[0])};
+  if(k==='reconhecimento'){c.recon=L[0]||null;c.reconObs=null;c.pontos.reconhecimento=L.slice(1)}
+  else if(k==='veiculos')d.vehicles=L.map(function(x){var p=x.split(/\s*·\s*/);return {veh:p[0]||'',driver:p[1]||'',plate:p[2]||'',phone:p[3]||''}});
+  else if(k==='escolta')c.escolta=L.join(' ')||null;else if(k==='clima')c.clima=L.join(' ')||null;else if(k==='trajetos')c.trajetos=L;
+  else if(k==='camarim'){c.camarim=L[0]||null;c.local=null;c.pontos.camarim=L.slice(1)}
+  else if(k==='hospital'||k==='delegacia'){var keep=(d.safety||[]).filter(function(x){return k==='delegacia'?!isPol(x):isPol(x)});d.safety=keep.concat(L.map(function(x){var p=x.split(/\s*·\s*/),u=(p.filter(function(y){return /^https:\/\//.test(y)})[0])||'https://www.google.com/maps/search/'+encodeURIComponent(p[0]);return [(k==='delegacia'?'Polícia: ':'Hospital: ')+p[0],p[1]&&!/^https/.test(p[1])?p[1]:'',u]}))}
+  else c.pontos[k]=L;
+  stamp(c);logH('Atualizou','Segurança '+d.dd+'/'+d.mm+': '+(RCATK[k]||k),d.dd+'/'+d.mm);S.updatedAt=new Date().toISOString();ui.dirty=true;SR.topic=null;render();publish()}
 function srLabels(v){var o=[],j=function(a){return (a||[]).join(' · ')};
   if(v.recon)o.push(['Reconhecimento',v.recon]);if(v.reconObs)o.push(['Obs. do reconhecimento',v.reconObs]);
   (v.vehicles||[]).forEach(function(x,i){o.push(['SUV 0'+(i+1),[x.veh,x.driver,x.plate,x.phone].filter(Boolean).join(' · ')])});
@@ -1690,7 +1706,8 @@ function srApply(d){var v=SR.plan;if(!v)return;var c=d.sec=d.sec||{},st=function
   var fl=(SR.files||[]).slice(),fc=v.fotos||[];if(fl.length&&liveDb&&reconAssets){var who=ui.realMe||ui.me,pp=person(who);fl.reduce(function(pr,f,i){var m=fc.filter(function(x){return x&&x.i===i})[0]||{};return pr.then(function(){return reconShrink(f)}).then(function(b){return reconAssets.upload(b)}).then(function(r){return liveDb.collection('recon').add({day:d.id,asset:String(r.id||''),url:String(r.url||''),kind:'foto',cap:String(m.legenda||'').slice(0,80),cat:RCATK[m.tipo]?m.tipo:(SR.ptopic||'reconhecimento'),by:who,byName:pp?pp.name:'',at:new Date().toISOString()})})},Promise.resolve()).catch(function(){flash('As fotos não foram para o álbum. Envie pela Galeria.')})}
   stamp(c);logH('Atualizou','Relatório de segurança '+d.dd+'/'+d.mm+' (pelo texto/fotos enviados)',d.dd+'/'+d.mm);
   S.updatedAt=new Date().toISOString();ui.dirty=true;SR.plan=null;SR.topic=null;SR.text='';SR.file=null;SR.more=[];SR.msg='Relatório atualizado e publicado.';render();publish()}
-app.addEventListener('click',function(e){var t=e.target.closest('[data-sr]');if(t&&t.dataset.sr==='untopic'){SR.topic=null;render();return}if(!t||!canSecRead())return;var d=S.artists.days.filter(function(x){return x.id===(t.dataset.sr==='go'?ui.aday:SR.day)})[0];if(!d)return;var a=t.dataset.sr;
+app.addEventListener('click',function(e){var t=e.target.closest('[data-sr]');if(t&&t.dataset.sr==='untopic'){SR.topic=null;render();return}if(!t||!canSecRead())return;var d=S.artists.days.filter(function(x){return x.id===(t.dataset.sr==='go'?(t.dataset.day||ui.aday):t.dataset.sr==='save'?SR.tday:SR.day)})[0];if(!d)return;var a=t.dataset.sr;
+  if(a==='save'){srSave(d,SR.topic);return}
   if(a==='go')srRun(d);else if(a==='cancel'){SR.plan=null;render()}else if(a==='apply')srApply(d)});
 app.addEventListener('click',function(e){var t=e.target.closest('[data-srtopic]');if(!t)return;var ta=document.getElementById('sr-text');if(ta)SR.text=ta.value;SR.topic=t.dataset.srtopic;SR.tday=ui.aday;if(SR.plan&&SR.ptopic!==SR.topic)SR.plan=null;render();setTimeout(function(){var b=document.querySelector('.srbox');if(b)b.scrollIntoView({block:'center',behavior:'smooth'})},50)});
 app.addEventListener('change',function(e){if(e.target.id!=='sr-file')return;var ta=document.getElementById('sr-text');if(ta)SR.text=ta.value;var fl=[].slice.call(e.target.files||[]);SR.file=fl[0]||null;SR.more=SR.file&&/^image\//.test(SR.file.type||'')?fl.slice(1).filter(function(f){return /^image\//.test(f.type||'')}).slice(0,3):[];SR.msg=fl.length>4?'O leitor lê até 4 fotos por vez.':'';render()});
