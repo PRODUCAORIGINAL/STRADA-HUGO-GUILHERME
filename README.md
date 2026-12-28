@@ -17,7 +17,7 @@ Mesmo app do artifact, agora como site próprio (PWA) com banco no Supabase.
 
 ## Como funciona
 
-- Quando um ADM (Dandan, Julia, Luizmar) edita, o app salva no banco em poucos segundos e todo mundo recebe: quem está com o app aberto vê o botão "Logística atualizada · toque para ver"; quem abrir depois já vê a versão nova.
+- Quando um ADM (Dandan, Julia) edita, o app salva no banco em poucos segundos e todo mundo recebe: quem está com o app aberto vê o botão "Logística atualizada · toque para ver"; quem abrir depois já vê a versão nova.
 - Ao vivo, chat, reações e fotos do reconhecimento aparecem na hora para todos.
 - Sem sinal (ônibus, avião), o app abre com a última versão salva no celular.
 - CPF e data de nascimento ficam fora: não existem nos dados, e o banco recusa qualquer CPF no formato 000.000.000-00.
