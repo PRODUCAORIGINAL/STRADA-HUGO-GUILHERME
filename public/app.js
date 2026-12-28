@@ -143,6 +143,7 @@ function syncJet(){var A=(S.artists&&S.artists.days)||[],sh=showsSorted();
 var stripSeen={};
 function centerStrips(){[].forEach.call(document.querySelectorAll('nav.strip'),function(nv){var b=nv.querySelector('[aria-pressed="true"]');if(!b)return;var key=(nv.getAttribute('aria-label')||'')+'|'+(ui.mode||'')+'|'+(ui.tab||'')+'|'+(ui.artTab||''),id=b.dataset.day||b.dataset.aday||'';if(stripSeen[key]===id&&nv.scrollLeft)return;stripSeen[key]=id;nv.scrollLeft=Math.max(0,b.offsetLeft-nv.offsetLeft-(nv.clientWidth-b.offsetWidth)/2)})}
 function render(){syncAll();render0();liveAfter();try{centerStrips();editBtnMount()}catch(e){}}
+var NODAYS='<div class="empty" style="margin-top:24px"><b>Ainda não tem roteiro no app.</b><div class="card-n" style="margin-top:6px">Assim que a produção subir os próximos shows, tudo aparece aqui sozinho.</div></div>';
 function render0(){
   document.documentElement.classList.toggle('loginbg',!ui.me);
   if(!ui.me){document.documentElement.classList.remove('th-adm','th-art')}
@@ -165,7 +166,8 @@ function render0(){
   if(ui.tab==='estrada'&&tm1!=='bus') ui.tab='inicio';
   if(tm1==='om'&&['resumo','agenda'].indexOf(ui.tab)<0) ui.tab='resumo';
   if(tm1==='trip'&&['academia','avisos'].indexOf(ui.tab)>=0) ui.tab='voo';
-  if(ui.tab==='producao') h+=painelView(true);
+  if(!S.days.length&&tm1!=='om'&&ui.tab!=='avisos'&&ui.tab!=='academia') h+=NODAYS;
+  else if(ui.tab==='producao') h+=painelView(true);
   else if(ui.tab==='voo') h+=jetView();
   else if(ui.tab==='estrada') h+=estradaView();
   else if(ui.tab==='resumo'&&tm1==='om') h+=omView();
@@ -710,7 +712,7 @@ function vehView(d,full){
     h+='<div class="veh"><div class="card-t">'+esc(x.veh)+'</div><div class="card-n">Motorista: <b style="color:var(--ink)">'+(x.driver?esc(x.driver):ni())+'</b></div>'+(full?'<div class="card-n">Telefone: '+(x.phone?'<a class="mono" style="user-select:all;color:inherit" href="tel:'+esc(ph)+'">'+esc(x.phone)+'</a>':ni('a atualizar'))+'</div><div class="card-n">Placa: '+(x.plate?'<span class="pl">'+esc(x.plate)+'</span>':ni('a atualizar'))+'</div>':'')+'</div>'});
   return h+'</div>';
 }
-function artistasView(L){
+function artistasView(L){if(!S.artists.days.length)return NODAYS;
   L=L||'full'; var FULL=L==='full', MID=L!=='simple';
   var A=S.artists; if(!ui.aday||!A.days.some(function(x){return x.id===ui.aday})) ui.aday=pickArtDay();
   var d=A.days.filter(function(x){return x.id===ui.aday})[0];
@@ -799,7 +801,7 @@ function artistasView(L){
   return h.replace(/<!--§\w+-->/g,'');
 }
 function segView(){return '<div style="--tape:var(--t-seg)">'+segView0()+'</div>'}
-function segView0(){
+function segView0(){if(!S.artists.days.length)return NODAYS;
   var A=S.artists; if(!ui.aday||!A.days.some(function(x){return x.id===ui.aday})) ui.aday=pickArtDay();
   var d=A.days.filter(function(x){return x.id===ui.aday})[0], c=d.sec;
   var h='<nav class="strip" aria-label="Dias">';A.days.forEach(function(x){h+='<button type="button" class="daychip" data-aday="'+x.id+'" aria-pressed="'+(x.id===d.id)+'"><span class="n">'+x.dd+'/'+x.mm+'</span><span class="c">'+esc(x.city)+'</span></button>'});h+='</nav>';
@@ -846,12 +848,13 @@ function artResumo(d){
    ['Volta / próxima logística',a?a.title.replace(/^Pós-show: /,'')+(a.vehicle?' · '+a.vehicle:''):'n/i',a&&a.dep?a.dep:'']];
   return '<section class="sec"><div class="sec-h"><h2>Em ordem</h2><span class="tape"></span></div><ol class="prio">'+rows.map(function(r){return '<li><span><span class="k">'+esc(r[0])+'</span><br><span class="v">'+(r[1]==='n/i'?ni():esc(r[1]))+'</span></span><span class="tm">'+esc(r[2]||'')+'</span></li>'}).join('')+'</ol></section>';
 }
-function pickArtDay(){var A=S.artists.days,k=todayKey();var t=A.filter(function(x){return dkey(x)>=k})[0]||A[A.length-1];return t.id}
+function pickArtDay(){var A=S.artists.days,k=todayKey();var t=A.filter(function(x){return dkey(x)>=k})[0]||A[A.length-1];return t?t.id:null}
 function renderArt(){
   var p=person(ui.me), T=ui.artTab||'dia', L=acc()==='art'?'simple':'full';
   var h=(ui.realMe?'<div class="preview-bar"><span>Visualizando como '+esc(p.name)+'</span><button class="btn" data-act="end-preview">Voltar ao portal</button></div>':'')+'<div class="wrap"><header class="art-head"><div class="row"><img class="art-logo" src="'+LOGO.hg+'" alt="Hugo &amp; Guilherme"><span style="flex:1"></span><button type="button" class="me-chip" style="margin-left:0" data-act="logout" aria-label="Trocar usuário">'+av(p)+esc(p.name)+'</button></div><div class="eyebrow">'+(L==='simple'?'Portal dos artistas':'Portal artístico · completo')+'</div></header>';
   var vis=acc()==='artfull'&&!isAdmin()&&person(ui.me).team!=='seg';
-  if(T==='dia'&&vis&&!ui.artDetail){h+=artVisual();var ad0=S.artists.days.filter(function(x){return x.id===ui.aday})[0];if(ad0)h+=briefsHtml(S.days.filter(function(x){return x.dd===ad0.dd&&x.mm===ad0.mm})[0])}
+  if(!S.artists.days.length&&T!=='contatos') h+=NODAYS;
+  else if(T==='dia'&&vis&&!ui.artDetail){h+=artVisual();var ad0=S.artists.days.filter(function(x){return x.id===ui.aday})[0];if(ad0)h+=briefsHtml(S.days.filter(function(x){return x.dd===ad0.dd&&x.mm===ad0.mm})[0])}
   else if(T==='dia') h+=(vis?'<button type="button" class="catback" data-act="art-simple" style="margin-top:10px">‹ Voltar ao resumo visual</button>':'')+artistasView(L);
   else if(T==='semana') h+=artSemana();
   else if(T==='seg'&&(person(ui.me).team==='seg'||person(ui.me).team==='artc'||isAdmin())) h+=segView();
@@ -956,6 +959,7 @@ function admDias(){
   var d=day(ui.day), h='<nav class="strip" aria-label="Dias">';
   S.days.forEach(function(x){h+='<button type="button" class="daychip" data-day="'+x.id+'" aria-pressed="'+(x.id===d.id)+'"><span class="n">'+x.dd+'/'+x.mm+'</span><span class="c">'+esc(shortCity(x))+'</span></button>'});
   h+=(canEdit('roteiro')?'<button type="button" class="daychip" data-act="add-day" style="border-style:dashed"><span class="n">+</span><span class="c">Novo dia</span></button>':'')+'</nav>';
+  if(!d)return h+'<div class="card-n" style="margin-top:12px">Nenhum dia no roteiro. Use o Atualizar o app (texto ou PDF) ou toque em + Novo dia.</div>';
   h+='<section class="ablock"><div class="ablock-h"><h2>'+d.dd+'/'+d.mm+' · '+esc(d.city)+' '+esc(d.uf)+'</h2><span class="sp"></span>'+(canEdit('roteiro')?'<button class="edit" data-act="edit-day">Editar dia</button>':'')+'</div>'+editWho();
   (d.dayNotes||[]).forEach(function(n){h+='<div class="flag info">'+IC_INFO+'<span>'+esc(n)+'</span></div>'});
   if(!(d.dayNotes||[]).length) h+='<div class="note">Sem avisos do dia. Use “Editar dia” para adicionar.</div>';
